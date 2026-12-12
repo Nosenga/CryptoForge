@@ -22,6 +22,18 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## Item P7: Daily Trend Hold (paper only) and losing strategies switched off (2026-12-12)
+Approved by Godfrey on 2026-12-12 after the honest backtest (`research/honest-backtest/REPORT.md`).
+
+*   **Finding:** all 7 existing strategies lost money after 0.1% fees on BTCUSDT and ETHUSDT, 2019 to Nov 2026, in both the older and the newest 30% of the data. They stay in the code but are switched off in `tradingbot.db` (Status Paused, PausedBy Manual). Backup taken first: `tradingbot.db.bak-20261212-p7`.
+*   **New:** `DailyTrendHoldService` + `DailyTrendHoldWorker`. Hourly, on closed daily candles: hold while close > 50-day SMA, otherwise USDT. Records state-change signals under `Daily Trend Hold (1d, paper)`, saved as already processed. No StrategyType maps to that source, so the auto-trading loop never acts on them. No orders, no Trades rows, no broker calls.
+*   **Page:** Strategies > "Daily Trend Hold (paper)" (`/Strategy/PaperTrend`) shows state, paper trades and results net of fees.
+*   **Untouched:** order placement, OCO, fee math, drift guard, daily cap, pause logic, signal expiry. No migration (uses existing Signals and MarketData tables, new `1d` timeframe rows).
+*   **Switch off:** `TradingBot:DailyTrendHold:Enabled = false`.
+*   **Tests:** 177 passed, 0 failed, 0 skipped (170 before + 7 new in `DailyTrendHoldTests`). Run on Linux, .NET 8.0.134, with a local `appsettings.json` copied from the example so `LiveGateTests` can find it.
+
+---
+
 ## 🧪 Test Coverage
 *   **160 Automated Tests Passing**
 *   Coverage includes: concurrency, DB migrations, fee math, regime flips, OCO safety, multi-timeframe logic, signal expiry, and dashboard reasoning.

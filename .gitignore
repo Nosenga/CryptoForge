@@ -16,3 +16,5 @@ item4-migrations.sql
 ITEM_P6.diff
 ITEM_P6_OCO_QUANTITY_ROUNDING.md
 CLAUDE.md
+# Local DB backups (Item P7)
+tradingbot.db.bak-*

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TradingBot.Data;
 using TradingBot.Models;
+using TradingBot.Services;
 using TradingBot.ViewModels;
 
 namespace TradingBot.Controllers
@@ -22,6 +23,23 @@ namespace TradingBot.Controllers
         {
             var strategies = await _context.Strategies.ToListAsync();
             return View(strategies);
+        }
+
+        // Item P7: paper-only Daily Trend Hold results. Read-only page.
+        public async Task<IActionResult> PaperTrend(
+            [FromServices] DailyTrendHoldService trend,
+            [FromServices] IConfiguration configuration)
+        {
+            var symbols = (configuration
+                .GetSection("TradingBot:AllowedSymbols")
+                .Get<string[]>() ?? new[] { "BTCUSDT", "ETHUSDT" })
+                .Where(symbol => !string.IsNullOrWhiteSpace(symbol))
+                .Select(symbol => symbol.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal);
+            var ledgers = new List<DailyTrendLedger>();
+            foreach (var symbol in symbols)
+                ledgers.Add(await trend.GetLedgerAsync(symbol));
+            return View(ledgers);
         }
 
         public IActionResult Create() => View();

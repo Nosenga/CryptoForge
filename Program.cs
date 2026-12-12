@@ -107,6 +107,9 @@ builder.Services.AddHostedService<NewsWorker>();
 builder.Services.AddHostedService<RegimeManagerWorker>();
 builder.Services.AddHostedService<StopLossMonitorWorker>();
 builder.Services.AddHostedService<ReconciliationRetryWorker>();
+// Item P7: Daily Trend Hold, paper only (signals + paper ledger, no orders).
+builder.Services.AddScoped<DailyTrendHoldService>();
+builder.Services.AddHostedService<DailyTrendHoldWorker>();
 
 // --- Safety Service (in-memory kill switch) ---
 builder.Services.AddSingleton<ISafetyService, SafetyService>();

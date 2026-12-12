@@ -1,0 +1,66 @@
+@* Item P7: Daily Trend Hold, paper only. No orders are ever placed from this. *@
+@model List<TradingBot.Services.DailyTrendLedger>
+@{
+    ViewData["Title"] = "Daily Trend Hold (paper)";
+}
+
+<div class="page-head">
+    <h1>Daily Trend Hold <small>(paper only)</small></h1>
+    <p>
+        Rule: hold while the last daily close is above its 50-day average, otherwise sit in USDT.
+        Checked hourly on closed daily candles. Results below are paper, net of 0.1% fees per side.
+        No orders are placed. It is not proven: judge it after a few months against simply holding.
+    </p>
+</div>
+
+<div class="strategies-grid">
+@foreach (var ledger in Model)
+{
+    <div class="p">
+        <header><h3>@ledger.Symbol</h3></header>
+        <div class="bd">
+            <div class="sum">
+                <dt>State</dt>
+                <dd>@(ledger.IsHolding ? "Holding (paper)" : ledger.LastSignal == null ? "Waiting for first daily signal" : "In USDT")</dd>
+                @if (ledger.IsHolding)
+                {
+                    <dt>Paper entry</dt>
+                    <dd>@ledger.OpenEntryPrice?.ToString("N2") on @ledger.OpenEntryTime?.ToString("yyyy-MM-dd")</dd>
+                    <dt>Open result</dt>
+                    <dd class="@(ledger.OpenNetReturnPercent >= 0 ? "up" : "dn")">@(ledger.OpenNetReturnPercent?.ToString("+0.00;-0.00") ?? "n/a")%</dd>
+                }
+                <dt>Closed trades</dt>
+                <dd>@ledger.ClosedTrades</dd>
+                <dt>Win rate</dt>
+                <dd>@ledger.WinRate.ToString("F0")%</dd>
+                <dt>Closed result</dt>
+                <dd class="@(ledger.CompoundedReturnPercent >= 0 ? "up" : "dn")">@ledger.CompoundedReturnPercent.ToString("+0.00;-0.00")%</dd>
+            </div>
+            @if (ledger.LastSignal != null)
+            {
+                <p class="mt-3">@ledger.LastSignal.Reason</p>
+            }
+            @if (ledger.Trades.Any())
+            {
+                <table class="mt-3">
+                    <thead><tr><th>In</th><th>Out</th><th>Entry</th><th>Exit</th><th>Net %</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in ledger.Trades.AsEnumerable().Reverse())
+                    {
+                        <tr>
+                            <td>@t.EntryTime.ToString("yyyy-MM-dd")</td>
+                            <td>@t.ExitTime.ToString("yyyy-MM-dd")</td>
+                            <td>@t.EntryPrice.ToString("N2")</td>
+                            <td>@t.ExitPrice.ToString("N2")</td>
+                            <td class="@(t.NetReturnPercent >= 0 ? "up" : "dn")">@t.NetReturnPercent.ToString("+0.00;-0.00")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+</div>
+
+<p class="mt-3"><a asp-action="Index">Back to strategies</a></p>

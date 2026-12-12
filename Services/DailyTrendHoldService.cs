@@ -1,0 +1,171 @@
+using Microsoft.EntityFrameworkCore;
+using TradingBot.Data;
+using TradingBot.Models;
+
+namespace TradingBot.Services
+{
+    /// <summary>
+    /// Item P7: Daily Trend Hold, PAPER ONLY.
+    /// Rule: hold while the last closed daily candle closes above its 50-day SMA,
+    /// sit in USDT otherwise. Chosen by research/honest-backtest (held-out data).
+    ///
+    /// This service never talks to the broker and never creates Trades. It only
+    /// records state-change signals, saved with IsExecuted = true, under a source
+    /// that no StrategyType maps to, so the auto-trading loop can never act on them.
+    /// Paper results are worked out from those signals by BuildLedger.
+    /// </summary>
+    public class DailyTrendHoldService
+    {
+        public const string Source = "Daily Trend Hold (1d, paper)";
+        public const string Timeframe = "1d";
+        public const decimal FeeRate = 0.001m; // same 0.1% Binance spot rate the bot uses
+
+        private readonly AppDbContext _context;
+
+        public DailyTrendHoldService(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        /// <summary>
+        /// Looks at the latest closed daily candle and records a paper Buy or Sell
+        /// signal when the wanted state differs from the last recorded state.
+        /// Returns the new signal, or null when nothing changed.
+        /// </summary>
+        public async Task<Signal?> EvaluateAsync(string symbol)
+        {
+            if (string.IsNullOrWhiteSpace(symbol))
+                return null;
+            symbol = symbol.Trim().ToUpperInvariant();
+
+            var latest = await _context.MarketData
+                .Where(m => m.Symbol == symbol &&
+                    m.Timeframe == Timeframe && m.IsClosed)
+                .OrderByDescending(m => m.Timestamp)
+                .FirstOrDefaultAsync();
+            if (latest?.SMA50 is not decimal sma50)
+                return null;
+
+            var lastSignal = await _context.Signals
+                .Where(s => s.Symbol == symbol && s.Source == Source)
+                .OrderByDescending(s => s.CandleTimestamp)
+                .ThenByDescending(s => s.Id)
+                .FirstOrDefaultAsync();
+
+            if (lastSignal != null && lastSignal.CandleTimestamp >= latest.Timestamp)
+                return null; // this candle was already judged
+
+            var wantLong = latest.Close > sma50;
+            var isLong = lastSignal?.Type == SignalType.Buy;
+            if (wantLong == isLong)
+                return null;
+
+            var signal = new Signal
+            {
+                Symbol = symbol,
+                Type = wantLong ? SignalType.Buy : SignalType.Sell,
+                Price = latest.Close,
+                Confidence = 50,
+                Source = Source,
+                Reason = wantLong
+                    ? $"Paper only: daily close {latest.Close:0.##} is above the 50-day SMA {sma50:0.##}. Hold."
+                    : $"Paper only: daily close {latest.Close:0.##} is at or below the 50-day SMA {sma50:0.##}. Sit in USDT.",
+                // Recorded as already processed: nothing may ever execute it.
+                IsExecuted = true,
+                CandleTimestamp = latest.Timestamp,
+                ExpiresAt = latest.Timestamp.AddDays(2)
+            };
+
+            _context.Signals.Add(signal);
+            await _context.SaveChangesAsync();
+            return signal;
+        }
+
+        public async Task<DailyTrendLedger> GetLedgerAsync(string symbol)
+        {
+            symbol = symbol.Trim().ToUpperInvariant();
+            var signals = await _context.Signals
+                .Where(s => s.Symbol == symbol && s.Source == Source)
+                .OrderBy(s => s.CandleTimestamp)
+                .ToListAsync();
+            var lastPrice = await _context.MarketData
+                .Where(m => m.Symbol == symbol && m.Timeframe == "15m")
+                .OrderByDescending(m => m.Timestamp)
+                .Select(m => (decimal?)m.Close)
+                .FirstOrDefaultAsync();
+            return BuildLedger(symbol, signals, lastPrice);
+        }
+
+        /// <summary>Pairs Buy then Sell signals into paper trades, net of fees.</summary>
+        public static DailyTrendLedger BuildLedger(
+            string symbol, IEnumerable<Signal> signals, decimal? currentPrice)
+        {
+            var ledger = new DailyTrendLedger { Symbol = symbol };
+            Signal? open = null;
+            foreach (var signal in signals.OrderBy(s => s.CandleTimestamp))
+            {
+                if (signal.Type == SignalType.Buy && open == null)
+                {
+                    open = signal;
+                }
+                else if (signal.Type == SignalType.Sell && open != null)
+                {
+                    ledger.Trades.Add(new DailyTrendPaperTrade
+                    {
+                        EntryTime = open.CandleTimestamp,
+                        EntryPrice = open.Price,
+                        ExitTime = signal.CandleTimestamp,
+                        ExitPrice = signal.Price,
+                        NetReturnPercent = NetReturnPercent(open.Price, signal.Price)
+                    });
+                    open = null;
+                }
+            }
+
+            if (open != null)
+            {
+                ledger.OpenEntryTime = open.CandleTimestamp;
+                ledger.OpenEntryPrice = open.Price;
+                if (currentPrice is > 0m)
+                    ledger.OpenNetReturnPercent =
+                        NetReturnPercent(open.Price, currentPrice.Value);
+            }
+            ledger.LastSignal = signals.OrderBy(s => s.CandleTimestamp).LastOrDefault();
+            return ledger;
+        }
+
+        public static decimal NetReturnPercent(decimal entry, decimal exit) =>
+            entry <= 0m
+                ? 0m
+                : (exit * (1 - FeeRate) / (entry * (1 + FeeRate)) - 1) * 100m;
+    }
+
+    public class DailyTrendPaperTrade
+    {
+        public DateTime EntryTime { get; set; }
+        public decimal EntryPrice { get; set; }
+        public DateTime ExitTime { get; set; }
+        public decimal ExitPrice { get; set; }
+        public decimal NetReturnPercent { get; set; }
+    }
+
+    public class DailyTrendLedger
+    {
+        public string Symbol { get; set; } = string.Empty;
+        public List<DailyTrendPaperTrade> Trades { get; } = new();
+        public Signal? LastSignal { get; set; }
+        public DateTime? OpenEntryTime { get; set; }
+        public decimal? OpenEntryPrice { get; set; }
+        public decimal? OpenNetReturnPercent { get; set; }
+
+        public bool IsHolding => OpenEntryPrice.HasValue;
+        public int ClosedTrades => Trades.Count;
+        public double WinRate => Trades.Count == 0
+            ? 0
+            : Trades.Count(t => t.NetReturnPercent > 0) * 100.0 / Trades.Count;
+
+        /// <summary>Compounded closed-trade return, as if all-in each time.</summary>
+        public decimal CompoundedReturnPercent =>
+            (Trades.Aggregate(1m, (acc, t) => acc * (1 + t.NetReturnPercent / 100m)) - 1) * 100m;
+    }
+}
