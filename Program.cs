@@ -110,6 +110,8 @@ builder.Services.AddHostedService<ReconciliationRetryWorker>();
 // Item P7: Daily Trend Hold, paper only (signals + paper ledger, no orders).
 builder.Services.AddScoped<DailyTrendHoldService>();
 builder.Services.AddHostedService<DailyTrendHoldWorker>();
+// ForgeHub Telegram reports: read-only, never places orders. Secrets via user-secrets only.
+builder.Services.AddHostedService<TelegramReporterWorker>();
 
 // --- Safety Service (in-memory kill switch) ---
 builder.Services.AddSingleton<ISafetyService, SafetyService>();

@@ -22,6 +22,14 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## ForgeHub Telegram reports (read-only, 2026-12-18)
+- New `Services/TelegramReporter.cs`: every 30 s it reads `Trades` and the Daily Trend Hold `Signals` and sends opens, closes (with P&L) and paper moves to the shared ForgeHub Telegram bot, tagged "🪙 CryptoForge".
+- Read only: no order placement, OCO, fee, drift, daily cap, pause or expiry code was touched. The first scan after a start only sets the starting point, so nothing is replayed.
+- Secrets only from user-secrets or env: `TradingBot:Telegram:BotToken`, `TradingBot:Telegram:ChatId`. Blank = off.
+- Tests: 178 passed, 0 failed, 0 skipped (`dotnet test ... --no-restore`, local PC, adds `TelegramReporterTests`).
+
+---
+
 ## Item P7: Daily Trend Hold (paper only) and losing strategies switched off (2026-12-12)
 Approved by Godfrey on 2026-12-12 after the honest backtest (`research/honest-backtest/REPORT.md`).
 
