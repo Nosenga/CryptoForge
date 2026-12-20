@@ -42,8 +42,14 @@
     <link rel="stylesheet" href="~/css/obsidian.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/tradeforge.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/tradeforge-shell.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/cryptoforge-identity.css" asp-append-version="true" />
 </head>
-<body data-mode="@mode" class="tf">
+<body data-mode="@mode" class="tf cf">
+    @* Moving market chart, the same one SignalForge and ScalpForge use (simulated, decorative, no prices). *@
+    <div id="mxBg" aria-hidden="true"><i></i><i></i><i></i><u><b></b></u><s></s></div>
+    <canvas id="bg2" aria-hidden="true"></canvas>
+    <canvas id="bg" aria-hidden="true"></canvas>
+    <canvas id="mk" aria-hidden="true"></canvas>
     @* Ambient sparkline, same as TradeForge's MarketBackdrop variant="ambient" (decorative, no data). *@
     <div class="tf-backdrop" aria-hidden="true">
         <div class="tf-ambient">
@@ -80,6 +86,7 @@
             </div>
 
             <div class="tf-nav-right">
+                <button class="bgt" type="button" title="Show or hide the background chart" aria-label="Toggle background chart"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/><path d="M3 3v16a2 2 0 0 0 2 2h16"/></svg></button>
                 <span class="badge @modeBadge tf-mode" title="Trading mode is set at startup in appsettings">
                     <span class="status-dot @modeDot"></span>@modeText
                 </span>
@@ -223,6 +230,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script src="~/js/obsidian.js" asp-append-version="true"></script>
     <script src="~/js/tradeforge-shell.js" asp-append-version="true"></script>
+    <script src="~/js/forge-candles.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

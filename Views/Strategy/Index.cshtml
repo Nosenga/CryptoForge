@@ -57,7 +57,7 @@
                     <div class="d-flex gap-2 mt-3">
                         <form asp-action="ToggleStatus" method="post">
                             <input type="hidden" name="id" value="@strategy.Id" />
-                            <button type="submit" class="@(strategy.Status == TradingBot.Models.StrategyStatus.Active ? "x2" : "")">
+                            <button type="submit" class="@(strategy.Status == TradingBot.Models.StrategyStatus.Active ? "x2" : "x2 cf-activate")">
                                 <i class="fas fa-pause"></i> @(strategy.Status == TradingBot.Models.StrategyStatus.Active ? "Pause" : "Activate")
                             </button>
                         </form>

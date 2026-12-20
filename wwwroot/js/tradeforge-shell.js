@@ -49,3 +49,16 @@
     path.setAttribute('d', buildPath(points));
   }, 3000);
 })();
+
+// Background chart toggle (button.bgt in the navbar). forge-candles.js hides the
+// canvases; this also hides the glow/grid layer and remembers the choice.
+(() => {
+  const btn = document.querySelector('.bgt');
+  if (!btn) return;
+  const KEY = 'cf-bg-off';
+  if (localStorage.getItem(KEY) === '1') document.body.classList.add('cf-bg-off');
+  btn.addEventListener('click', () => {
+    const off = document.body.classList.toggle('cf-bg-off');
+    localStorage.setItem(KEY, off ? '1' : '0');
+  });
+})();

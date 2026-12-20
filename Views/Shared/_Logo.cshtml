@@ -1,24 +1,30 @@
-@* TradeForge logo mark (from TradingForgeEnv/Frontend/src/components/Logo.tsx), CryptoForge wordmark. *@
+@* TradeForge logo mark (TradingForgeEnv/Frontend/src/components/Logo.tsx) with CryptoForge's own touch:
+   a Bitcoin-orange coin badge. Same badge as wwwroot/favicon.svg. *@
 @model string
 @{ var gradId = "logo-gradient-" + (Model ?? "a"); }
 <span class="tf-logo">
-            <svg class="tf-logo-mark" width="32" height="32" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-                <defs>
-                    <linearGradient id="@gradId" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#3b82f6" />
-                        <stop offset="100%" stop-color="#8b5cf6" />
-                    </linearGradient>
-                </defs>
-                <rect x="2" y="2" width="40" height="40" rx="10" fill="url(#@gradId)" />
-                <rect x="20" y="14" width="4" height="18" rx="1" fill="white" />
-                <rect x="21" y="10" width="2" height="4" fill="white" />
-                <rect x="21" y="32" width="2" height="4" fill="white" />
-                <rect x="12" y="20" width="4" height="10" rx="1" fill="white" opacity="0.85" />
-                <rect x="13" y="17" width="2" height="3" fill="white" opacity="0.85" />
-                <rect x="13" y="30" width="2" height="3" fill="white" opacity="0.85" />
-                <rect x="28" y="16" width="4" height="14" rx="1" fill="white" opacity="0.7" />
-                <rect x="29" y="13" width="2" height="3" fill="white" opacity="0.7" />
-                <rect x="29" y="30" width="2" height="3" fill="white" opacity="0.7" />
-            </svg>
-    <span class="tf-logo-text"><span class="tf-logo-a">Crypto</span><span class="gradient-text">Forge</span></span>
+    <svg class="tf-logo-mark" width="32" height="32" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+        <defs>
+            <linearGradient id="@gradId" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#3b82f6" />
+                <stop offset="100%" stop-color="#8b5cf6" />
+            </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="40" height="40" rx="10" fill="url(#@gradId)" />
+        <rect x="20" y="14" width="4" height="18" rx="1" fill="white" />
+        <rect x="21" y="10" width="2" height="4" fill="white" />
+        <rect x="21" y="32" width="2" height="4" fill="white" />
+        <rect x="12" y="20" width="4" height="10" rx="1" fill="white" opacity="0.85" />
+        <rect x="13" y="17" width="2" height="3" fill="white" opacity="0.85" />
+        <rect x="13" y="30" width="2" height="3" fill="white" opacity="0.85" />
+        <rect x="28" y="16" width="4" height="14" rx="1" fill="white" opacity="0.7" />
+        <rect x="29" y="13" width="2" height="3" fill="white" opacity="0.7" />
+        <rect x="29" y="30" width="2" height="3" fill="white" opacity="0.7" />
+        <circle cx="35" cy="35" r="8.5" fill="#f7931a" stroke="#0b0b0c" stroke-width="2.5" />
+        <text x="35" y="38.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="900" fill="#0b0b0c">B</text>
+    </svg>
+    <span class="tf-logo-words">
+        <span class="tf-logo-text"><span class="tf-logo-a">Crypto</span><span class="cf-gradient-text">Forge</span></span>
+        <span class="tf-logo-sub">by TradeForge</span>
+    </span>
 </span>

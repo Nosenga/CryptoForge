@@ -1,0 +1,105 @@
+/* =====================================================================
+   CryptoForge identity on top of the TradeForge shell.
+   TradeForge base stays (layout, glass, green/red for up/down, blue-purple
+   logo square). CryptoForge's own touch is Bitcoin orange:
+   wordmark, active page, avatar, card dots, primary buttons, background glow.
+   ===================================================================== */
+:root {
+  --cf-orange: #f7931a;
+  --cf-amber: #fbbf24;
+  --cf-grad: linear-gradient(135deg, #f7931a 0%, #fbbf24 100%);
+  --cf-glow: 0 0 20px rgba(247,147,26,.35);
+}
+
+/* Wordmark + tagline */
+.cf-gradient-text, body.cf .gradient-text {
+  background: var(--cf-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.tf-logo-words { display: flex; flex-direction: column; line-height: 1.1; }
+.tf-logo-sub { font-size: .6rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #64748b; margin-top: 2px; }
+.tf-footer .tf-logo-sub, .login-logo .tf-logo-sub { display: block; }
+
+/* Nav */
+body.cf .tf-nav { border-bottom-color: rgba(247,147,26,.18); }
+body.cf .tf-nav::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(247,147,26,.7), rgba(139,92,246,.5), transparent);
+  animation: cfEdge 4s ease-in-out infinite;
+}
+body.cf .tf-nav-link.active { background: rgba(247,147,26,.1); color: var(--cf-orange); box-shadow: var(--cf-glow); }
+body.cf .tf-nav-link.active:hover { color: var(--cf-orange); }
+body.cf .tf-avatar { background: var(--cf-grad); color: #0b0b0c; box-shadow: var(--cf-glow); }
+body.cf .bgt { padding: .4rem .65rem; line-height: 1; }
+
+/* Cards */
+body.cf .p h3::before { background: var(--cf-grad); box-shadow: var(--cf-glow); }
+body.cf .p:hover, body.cf .glass-hover:hover, body.cf .kpis > .k:hover {
+  border-color: rgba(247,147,26,.35);
+  box-shadow: 0 16px 48px rgba(0,0,0,.5), 0 0 0 1px rgba(247,147,26,.1);
+}
+body.cf .kpis > .k:first-child { border-color: rgba(247,147,26,.25); }
+
+/* Primary actions */
+body.cf .go, body.cf .btn-primary {
+  background: var(--cf-grad) !important; color: #0b0b0c !important;
+  box-shadow: 0 4px 16px rgba(247,147,26,.3);
+}
+body.cf .go:hover, body.cf .btn-primary:hover { color: #0b0b0c !important; box-shadow: 0 6px 24px rgba(247,147,26,.5); }
+body.cf a:not([class]):hover { color: var(--cf-amber); }
+body.cf input:focus, body.cf select:focus, body.cf textarea:focus,
+body.cf .form-control:focus, body.cf .form-select:focus {
+  border-color: var(--cf-orange) !important; box-shadow: 0 0 0 3px rgba(247,147,26,.12) !important;
+}
+body.cf .tf-social a:hover, body.cf .tf-footer ul a:hover { color: var(--cf-orange); border-color: rgba(247,147,26,.4); }
+
+/* ---------- Background: moving market chart (same as SignalForge / ScalpForge) ---------- */
+#bg, #bg2, #mk { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+#bg { opacity: .14;
+  -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(0,0,0,.65), #000 82%);
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(0,0,0,.65), #000 82%); }
+#bg2 { opacity: .07; }
+#mk { opacity: .7; }
+.tf-nav, .tf-main, .tf-footer { position: relative; z-index: 2; }
+.tf-nav { position: sticky; z-index: 50; }
+/* Speed: nothing blurs over a canvas that redraws every frame (as in ScalpForge). */
+body.cf .glass, body.cf .p, body.cf .kpis > .k, body.cf .card-trading, body.cf .stat-card, body.cf .box {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(18,18,26,.88) !important;
+}
+body.cf .tf-nav { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(11,11,12,.94); }
+body.cf::before { animation: none; }
+
+/* Colour glows, perspective grid and light sweep (ScalpForge #mxBg), with CryptoForge orange */
+#mxBg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+#mxBg i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; will-change: transform; }
+#mxBg i:nth-child(1) { background: radial-gradient(circle, rgba(59,130,246,.16), transparent 62%); left: -25vmax; top: -30vmax; animation: cfBlob1 22s ease-in-out infinite alternate; }
+#mxBg i:nth-child(2) { background: radial-gradient(circle, rgba(247,147,26,.16), transparent 62%); right: -28vmax; top: 0; animation: cfBlob2 26s ease-in-out infinite alternate; }
+#mxBg i:nth-child(3) { background: radial-gradient(circle, rgba(139,92,246,.12), transparent 62%); left: 15vw; bottom: -40vmax; animation: cfBlob3 30s ease-in-out infinite alternate; }
+#mxBg u { position: absolute; left: 0; right: 0; bottom: 0; height: 45vh; overflow: hidden; perspective: 600px;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent); }
+#mxBg u b { position: absolute; left: -50%; right: -50%; top: 0; height: 200%; transform-origin: 50% 0; will-change: transform;
+  background-image: linear-gradient(rgba(247,147,26,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(247,147,26,.09) 1px, transparent 1px);
+  background-size: 56px 56px; animation: cfGrid 3s linear infinite; }
+#mxBg s { position: absolute; left: 0; right: 0; top: 0; height: 140px; will-change: transform;
+  background: linear-gradient(to bottom, transparent, rgba(247,147,26,.06), transparent); animation: cfScan 10s linear infinite; }
+@keyframes cfBlob1 { to { transform: translate3d(30vw, 22vh, 0) scale(1.2); } }
+@keyframes cfBlob2 { to { transform: translate3d(-26vw, 30vh, 0) scale(.85); } }
+@keyframes cfBlob3 { to { transform: translate3d(-18vw, -26vh, 0) scale(1.25); } }
+@keyframes cfGrid { from { transform: rotateX(60deg) translate3d(0, -56px, 0); } to { transform: rotateX(60deg) translate3d(0, 0, 0); } }
+@keyframes cfScan { from { transform: translate3d(0, -140px, 0); } to { transform: translate3d(0, 110vh, 0); } }
+@keyframes cfEdge { 50% { opacity: .35; } }
+body.cf-bg-off #bg, body.cf-bg-off #bg2, body.cf-bg-off #mk, body.cf-bg-off #mxBg { display: none; }
+
+/* Ambient sparkline in orange */
+body.cf .tf-ambient stop:first-child { stop-color: #f7931a; }
+
+@media (prefers-reduced-motion: reduce) {
+  #mxBg i, #mxBg u b, #mxBg s, body.cf .tf-nav::after { animation: none; }
+  #bg, #bg2, #mk { opacity: .06; }
+}
+
+.tf-nav-link { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1279px) { .tf-nav-link { padding: .5rem .6rem; } .tf-user-name { display: none; } }
+body.cf .bgt { font-size: 1rem; width: 2.1rem; height: 2.1rem; display: inline-flex; align-items: center; justify-content: center; color: #94a3b8; }
+body.cf.cf-bg-off .bgt { opacity: .55; }
+body.cf a.btn, body.cf a.btn-primary, body.cf a.btn-ghost-tf { text-decoration: none; }
+body.cf .x2.cf-activate { background: rgba(0,230,118,.1) !important; color: #00e676 !important; border-color: rgba(0,230,118,.25) !important; }
