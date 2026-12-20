@@ -171,6 +171,38 @@ namespace TradingBot.Services
             return RouteDecision.Fit($"{name} fits: ranging market, not in a downtrend.");
         }
 
+        /// <summary>
+        /// ROUTER for PAPER shorts (mirror of Route): does a SELL signal from this strategy
+        /// fit a short? Trend styles need a trending market in a downtrend; range styles need
+        /// a ranging market that is not in an uptrend. Paper only: nothing is ever ordered.
+        /// </summary>
+        public static RouteDecision RouteShort(StrategyType type, MarketReading r)
+        {
+            var name = DisplayName(type);
+            var style = StyleOf(type);
+            if (style == StrategyStyle.Unknown)
+                return RouteDecision.Skip($"{name} is not routed for shorts.");
+            if (r.Trend == MarketTrend.Unknown || r.Regime == MarketRegime.Unknown)
+                return RouteDecision.Skip($"{name} paper short skipped: the desk can't read the market yet ({(r.Trend == MarketTrend.Unknown ? r.TrendReason : r.RegimeReason)})");
+            if (r.Trend == MarketTrend.Up)
+                return RouteDecision.Skip($"{name} paper short skipped: {r.Symbol} is in an uptrend. {r.TrendReason}");
+            if (r.Volatility == MarketVolatility.Wild)
+                return RouteDecision.Skip($"{name} paper short skipped: volatility is wild. {r.VolatilityReason}");
+            if (r.Regime == MarketRegime.Choppy)
+                return RouteDecision.Skip($"{name} paper short skipped: market is choppy. {r.RegimeReason}");
+            if (style == StrategyStyle.Trend)
+            {
+                if (r.Regime != MarketRegime.Trending)
+                    return RouteDecision.Skip($"{name} paper short skipped: {name} trades trends, but the market is ranging. {r.RegimeReason}");
+                if (r.Trend != MarketTrend.Down)
+                    return RouteDecision.Skip($"{name} paper short skipped: trend shorts need daily and 1h trend both down. {r.TrendReason}");
+                return RouteDecision.Fit($"{name} short fits: downtrend and trending market.");
+            }
+            if (r.Regime != MarketRegime.Ranging)
+                return RouteDecision.Skip($"{name} paper short skipped: {name} trades ranges, but the market is trending. {r.RegimeReason}");
+            return RouteDecision.Fit($"{name} short fits: ranging market, not in an uptrend.");
+        }
+
         public static StrategyStyle StyleOf(StrategyType type) => type switch
         {
             StrategyType.MovingAverageCross or StrategyType.MACD or StrategyType.Confluence

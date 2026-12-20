@@ -20,6 +20,11 @@ namespace TradingBot.Services
         public const string Timeframe = "1d";
         public const decimal FeeRate = 0.001m; // same 0.1% Binance spot rate the bot uses
 
+        // Paper-only mirror: short while the daily close is at or below its 50-day SMA.
+        // Scored at the USDT-M futures taker fee (0.05% per side); funding is left out.
+        public const string ShortSource = "Daily Trend Short (1d, paper)";
+        public const decimal ShortFeeRate = 0.0005m;
+
         private readonly AppDbContext _context;
 
         public DailyTrendHoldService(AppDbContext context)
@@ -88,6 +93,85 @@ namespace TradingBot.Services
             return signal;
         }
 
+        /// <summary>
+        /// Paper-only short side: records Sell (open short) when the daily close is at or
+        /// below its 50-day SMA and Buy (cover) when it closes above. Never places orders.
+        /// </summary>
+        public async Task<Signal?> EvaluateShortAsync(string symbol)
+        {
+            if (string.IsNullOrWhiteSpace(symbol))
+                return null;
+            symbol = symbol.Trim().ToUpperInvariant();
+
+            var latest = await _context.MarketData
+                .Where(m => m.Symbol == symbol &&
+                    m.Timeframe == Timeframe && m.IsClosed)
+                .OrderByDescending(m => m.Timestamp)
+                .FirstOrDefaultAsync();
+            if (latest?.SMA50 is not decimal sma50)
+                return null;
+
+            var lastSignal = await _context.Signals
+                .Where(s => s.Symbol == symbol && s.Source == ShortSource)
+                .OrderByDescending(s => s.CandleTimestamp)
+                .ThenByDescending(s => s.Id)
+                .FirstOrDefaultAsync();
+            if (lastSignal != null && lastSignal.CandleTimestamp >= latest.Timestamp)
+                return null;
+
+            var wantShort = latest.Close <= sma50;
+            var isShort = lastSignal?.Type == SignalType.Sell;
+            if (lastSignal != null && wantShort == isShort)
+                return null;
+
+            var type = wantShort ? SignalType.Sell
+                : lastSignal == null ? SignalType.Hold
+                : SignalType.Buy;
+
+            var signal = new Signal
+            {
+                Symbol = symbol,
+                Type = type,
+                Price = latest.Close,
+                Confidence = 50,
+                Source = ShortSource,
+                Reason = wantShort
+                    ? $"Paper only: daily close {latest.Close:0.##} is at or below the 50-day SMA {sma50:0.##}. Short (paper)."
+                    : $"Paper only: daily close {latest.Close:0.##} is above the 50-day SMA {sma50:0.##}. No short.",
+                IsExecuted = true,
+                CandleTimestamp = latest.Timestamp,
+                ExpiresAt = latest.Timestamp.AddDays(2)
+            };
+
+            _context.Signals.Add(signal);
+            await _context.SaveChangesAsync();
+            return signal;
+        }
+
+        public async Task<DailyTrendLedger> GetShortLedgerAsync(string symbol)
+        {
+            symbol = symbol.Trim().ToUpperInvariant();
+            var signals = await _context.Signals
+                .Where(s => s.Symbol == symbol && s.Source == ShortSource)
+                .OrderBy(s => s.CandleTimestamp)
+                .ToListAsync();
+            return BuildLedger(symbol, signals, await LatestPriceAsync(symbol), isShort: true);
+        }
+
+        private async Task<decimal?> LatestPriceAsync(string symbol)
+        {
+            var lastPrice = await _context.MarketData
+                .Where(m => m.Symbol == symbol && m.Timeframe == "15m")
+                .OrderByDescending(m => m.Timestamp)
+                .Select(m => (decimal?)m.Close)
+                .FirstOrDefaultAsync();
+            return lastPrice ?? await _context.MarketData
+                .Where(m => m.Symbol == symbol && m.Timeframe == Timeframe)
+                .OrderByDescending(m => m.Timestamp)
+                .Select(m => (decimal?)m.Close)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<DailyTrendLedger> GetLedgerAsync(string symbol)
         {
             symbol = symbol.Trim().ToUpperInvariant();
@@ -110,9 +194,12 @@ namespace TradingBot.Services
 
         /// <summary>Pairs Buy then Sell signals into paper trades, net of fees.</summary>
         public static DailyTrendLedger BuildLedger(
-            string symbol, IEnumerable<Signal> signals, decimal? currentPrice)
+            string symbol, IEnumerable<Signal> signals, decimal? currentPrice, bool isShort = false)
         {
-            var ledger = new DailyTrendLedger { Symbol = symbol, CurrentPrice = currentPrice };
+            var ledger = new DailyTrendLedger { Symbol = symbol, CurrentPrice = currentPrice, IsShort = isShort };
+            var openType = isShort ? SignalType.Sell : SignalType.Buy;
+            var closeType = isShort ? SignalType.Buy : SignalType.Sell;
+            Func<decimal, decimal, decimal> net = isShort ? ShortNetReturnPercent : NetReturnPercent;
             var ordered = signals.OrderBy(s => s.CandleTimestamp).ToList();
             var first = ordered.FirstOrDefault();
             if (first != null)
@@ -127,11 +214,11 @@ namespace TradingBot.Services
             Signal? open = null;
             foreach (var signal in ordered)
             {
-                if (signal.Type == SignalType.Buy && open == null)
+                if (signal.Type == openType && open == null)
                 {
                     open = signal;
                 }
-                else if (signal.Type == SignalType.Sell && open != null)
+                else if (signal.Type == closeType && open != null)
                 {
                     ledger.Trades.Add(new DailyTrendPaperTrade
                     {
@@ -139,7 +226,7 @@ namespace TradingBot.Services
                         EntryPrice = open.Price,
                         ExitTime = signal.CandleTimestamp,
                         ExitPrice = signal.Price,
-                        NetReturnPercent = NetReturnPercent(open.Price, signal.Price)
+                        NetReturnPercent = net(open.Price, signal.Price)
                     });
                     open = null;
                 }
@@ -151,11 +238,17 @@ namespace TradingBot.Services
                 ledger.OpenEntryPrice = open.Price;
                 if (currentPrice is > 0m)
                     ledger.OpenNetReturnPercent =
-                        NetReturnPercent(open.Price, currentPrice.Value);
+                        net(open.Price, currentPrice.Value);
             }
             ledger.LastSignal = ordered.LastOrDefault();
             return ledger;
         }
+
+        /// <summary>Short: sell at entry, buy back at exit, 0.05% futures fee each side.</summary>
+        public static decimal ShortNetReturnPercent(decimal entry, decimal exit) =>
+            entry <= 0m
+                ? 0m
+                : (entry * (1 - ShortFeeRate) - exit * (1 + ShortFeeRate)) / entry * 100m;
 
         public static decimal NetReturnPercent(decimal entry, decimal exit) =>
             entry <= 0m
@@ -175,6 +268,7 @@ namespace TradingBot.Services
     public class DailyTrendLedger
     {
         public string Symbol { get; set; } = string.Empty;
+        public bool IsShort { get; set; }
         public List<DailyTrendPaperTrade> Trades { get; } = new();
         public Signal? LastSignal { get; set; }
         public DateTime? OpenEntryTime { get; set; }

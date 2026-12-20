@@ -77,7 +77,7 @@
                 </div>
             </div>
 
-            <h4>Router: which strategy may buy @r.Symbol right now</h4>
+            <h4>Router: which strategy may buy or paper-short @r.Symbol right now</h4>
             @if (!s.Routes.Any())
             {
                 <p>No strategies are set up for @r.Symbol.</p>
@@ -85,15 +85,23 @@
             else
             {
                 <div class="cf-scroll"><table>
-                    <thead><tr><th>Strategy</th><th>Status</th><th>Router</th><th style="text-align:left">Why</th></tr></thead>
+                    <thead><tr><th>Strategy</th><th>Status</th><th>Buy</th><th>Short</th><th style="text-align:left">Why</th></tr></thead>
                     <tbody>
                     @foreach (var (strategy, decision) in s.Routes)
                     {
                         <tr>
                             <td>@strategy.Name</td>
                             <td>@strategy.Status</td>
+                            @{
+                                var noSells = strategy.Type is TradingBot.Models.StrategyType.VolumeBreakout or TradingBot.Models.StrategyType.MicroTarget;
+                                s.ShortRoutes.TryGetValue(strategy.Id, out var shortDecision);
+                                var shortFits = Model.ShortsEnabled && !noSells && shortDecision?.Fits == true;
+                            }
                             <td><span class="badge @(decision.Fits ? "badge-green" : "badge-red")">@(decision.Fits ? "Fits" : "Skip")</span></td>
-                            <td class="cf-why">@decision.Reason</td>
+                            <td><span class="badge @(shortFits ? "badge-green" : "badge-red")">@(shortFits ? "Fits" : "Skip")</span></td>
+                            <td class="cf-why">@decision.Reason
+                                <small class="cf-why-short">Short: @(!Model.ShortsEnabled ? "paper shorts are off." : noSells ? $"{strategy.Name} has no sell signal, so it never shorts." : shortDecision?.Reason)</small>
+                            </td>
                         </tr>
                     }
                     </tbody>
@@ -152,3 +160,43 @@
         </div>
     </section>
 </div>
+
+<section class="p" style="margin-top:1.5rem">
+    <header><h3>Paper shorts</h3><span class="badge badge-blue">paper only, 0.05% futures fee per side</span></header>
+    <div class="bd">
+        <p class="cf-log-note">Spot can't short, so these are never ordered. A strategy's sell signal opens a paper short when the short router fits; it is covered at the strategy's stop or target, or by its next buy signal. Funding is left out.</p>
+        <div class="tf-stats">
+            <div class="glass tf-stat"><span class="stat-label">Open</span><span class="stat-value">@Model.Shorts.Open.Count</span></div>
+            <div class="glass tf-stat"><span class="stat-label">Closed</span><span class="stat-value">@Model.Shorts.Closed.Count</span></div>
+            <div class="glass tf-stat"><span class="stat-label">Win rate</span><span class="stat-value">@(Model.Shorts.Closed.Count == 0 ? "n/a" : Model.Shorts.WinRate.ToString("F0") + "%")</span></div>
+            <div class="glass tf-stat"><span class="stat-label">Closed, summed</span><span class="stat-value @(Model.Shorts.ClosedSumPercent >= 0 ? "text-trade-green" : "text-trade-red")">@Model.Shorts.ClosedSumPercent.ToString("+0.00;-0.00;0.00")%</span></div>
+        </div>
+        @if (!Model.Shorts.Open.Any() && !Model.Shorts.Closed.Any())
+        {
+            <p class="mt-3">No paper shorts yet. They start when an active strategy sends a sell signal and the short router fits.</p>
+        }
+        else
+        {
+            <div class="cf-scroll mt-3"><table>
+                <thead><tr><th>Strategy</th><th>Symbol</th><th>Opened</th><th>Entry</th><th>Now / exit</th><th>Stop</th><th>Target</th><th>Net %</th><th>State</th></tr></thead>
+                <tbody>
+                @foreach (var x in Model.Shorts.Open.Concat(Model.Shorts.Closed.Take(40)))
+                {
+                    var isOpen = x.ExitTime == null;
+                    <tr title="@x.Why">
+                        <td>@x.Strategy</td>
+                        <td>@x.Symbol</td>
+                        <td class="tf-mono">@x.EntryTime.ToString("MM-dd HH:mm")</td>
+                        <td>@x.EntryPrice.ToString("N2")</td>
+                        <td>@(x.ExitPrice?.ToString("N2") ?? "n/a")</td>
+                        <td>@(x.Stop?.ToString("N2") ?? "")</td>
+                        <td>@(x.Target?.ToString("N2") ?? "")</td>
+                        <td class="@(x.NetReturnPercent >= 0 ? "text-trade-green" : "text-trade-red")">@x.NetReturnPercent.ToString("+0.00;-0.00;0.00")</td>
+                        <td><span class="badge @(isOpen ? "badge-blue" : "badge-yellow")">@(isOpen ? "Open" : "Closed")</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </div>
+</section>

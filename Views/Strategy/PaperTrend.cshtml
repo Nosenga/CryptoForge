@@ -7,6 +7,7 @@
     var started = Model.Where(l => l.StartTime.HasValue).ToList();
     var days = started.Any() ? started.Max(l => l.DaysRunning) : 0;
     var beating = started.Count(l => l.EdgeVsBuyAndHold > 0);
+    var shorts = ViewData["Shorts"] as List<TradingBot.Services.DailyTrendLedger> ?? new();
 }
 
 <div class="page-head">
@@ -99,6 +100,87 @@
             {
                 <table class="mt-3">
                     <thead><tr><th>In</th><th>Out</th><th>Entry</th><th>Exit</th><th>Net %</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in ledger.Trades.AsEnumerable().Reverse())
+                    {
+                        <tr>
+                            <td>@t.EntryTime.ToString("yyyy-MM-dd")</td>
+                            <td>@t.ExitTime.ToString("yyyy-MM-dd")</td>
+                            <td>@t.EntryPrice.ToString("N2")</td>
+                            <td>@t.ExitPrice.ToString("N2")</td>
+                            <td class="@Cls(t.NetReturnPercent)">@t.NetReturnPercent.ToString("+0.00;-0.00")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+</div>
+
+<div class="page-head mt-4">
+    <h2>Daily Trend <span class="gradient-text">Short</span> <small>paper only</small></h2>
+    <p>
+        Mirror rule: short while the last daily close is at or below its 50-day average, otherwise flat.
+        Scored as a futures short at 0.05% fee per side; funding left out. Spot can't short, so nothing is ever ordered.
+        Our 2020-2026 backtest of this rule lost money overall and only paid in down markets, so read it as an experiment.
+    </p>
+</div>
+
+<div class="strategies-grid">
+@foreach (var ledger in shorts)
+{
+    var shortOpen = ledger.IsHolding;
+    var combined = Model.FirstOrDefault(l => l.Symbol == ledger.Symbol) is { } longLedger
+        ? ((1 + longLedger.TotalReturnPercent / 100m) * (1 + ledger.TotalReturnPercent / 100m) - 1) * 100m
+        : (decimal?)null;
+    <div class="p">
+        <header>
+            <h3>@ledger.Symbol short</h3>
+            <span class="badge @(shortOpen ? "badge-red" : ledger.StartTime == null ? "badge-yellow" : "badge-blue")">
+                @(shortOpen ? "Short (paper)" : ledger.StartTime == null ? "Waiting for first check" : "Flat")
+            </span>
+        </header>
+        <div class="bd">
+            @if (ledger.StartTime != null)
+            {
+                <div class="tf-vs">
+                    <div>
+                        <span class="stat-label">Trend short</span>
+                        <b class="@Cls(ledger.TotalReturnPercent)">@Pct(ledger.TotalReturnPercent)</b>
+                    </div>
+                    <div>
+                        <span class="stat-label">Long + short</span>
+                        <b class="@Cls(combined)">@Pct(combined)</b>
+                    </div>
+                </div>
+            }
+            <dl class="sum">
+                <dt>Started</dt>
+                <dd>@(ledger.StartTime?.ToString("yyyy-MM-dd") ?? "not yet") @(ledger.StartPrice is decimal sp ? "at " + sp.ToString("N2") : "")</dd>
+                <dt>Price now</dt>
+                <dd>@(ledger.CurrentPrice?.ToString("N2") ?? "n/a")</dd>
+                @if (shortOpen)
+                {
+                    <dt>Paper short entry</dt>
+                    <dd>@ledger.OpenEntryPrice?.ToString("N2") on @ledger.OpenEntryTime?.ToString("yyyy-MM-dd")</dd>
+                    <dt>Open result</dt>
+                    <dd class="@Cls(ledger.OpenNetReturnPercent)">@Pct(ledger.OpenNetReturnPercent)</dd>
+                }
+                <dt>Closed shorts</dt>
+                <dd>@ledger.ClosedTrades</dd>
+                <dt>Closed result</dt>
+                <dd class="@Cls(ledger.CompoundedReturnPercent)">@Pct(ledger.CompoundedReturnPercent)</dd>
+            </dl>
+            @if (ledger.LastSignal != null)
+            {
+                <p class="mt-3">@ledger.LastSignal.Reason</p>
+            }
+            @if (ledger.Trades.Any())
+            {
+                <table class="mt-3">
+                    <thead><tr><th>Short</th><th>Cover</th><th>Entry</th><th>Exit</th><th>Net %</th></tr></thead>
                     <tbody>
                     @foreach (var t in ledger.Trades.AsEnumerable().Reverse())
                     {

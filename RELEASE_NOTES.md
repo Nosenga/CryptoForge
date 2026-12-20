@@ -22,6 +22,14 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## Paper shorts: Market Desk + Daily Trend Short (2026-12-20)
+- Paper only. Spot can't short and nothing here places orders or creates Trades; shorts are Signals saved with IsExecuted = true under sources no StrategyType maps to.
+- Daily Trend Short (`DailyTrendHoldService.EvaluateShortAsync`, source "Daily Trend Short (1d, paper)"): short while the daily close is at or below its 50-day SMA, cover above. Scored at 0.05% futures fee per side, funding left out. Shown on Paper Trend beside the long side, with a long + short total. `TradingBot:DailyTrendShort:Enabled` (default true).
+- Market Desk paper shorts (`PaperShortService`): when the desk is on, an active strategy's sell signal with no open long opens a paper short if `MarketDeskService.RouteShort` fits (trend styles: trending + downtrend; range styles: ranging, not uptrend; never wild/choppy/unknown). Covered at entry + strategy SL%, entry - strategy TP% (checked on closed 15m candles, stop assumed first), or the strategy's next buy signal. Volume Breakout and Micro-Target send no sell signals, so they never short. `TradingBot:PaperShorts:Enabled` (default true). Desk page: Short column per strategy + Paper shorts table.
+- Backtest warning (project files cryptoforge/shorts/REPORT.md): both short ideas lost over 2020-2026 and only paid in the 2025-26 downtrend.
+- No order placement, OCO, fee, drift, cap, pause or expiry code touched.
+- Tests: 233 passed, 0 failed (sandbox Linux .NET SDK 8.0; 18 new in PaperShortTests.cs).
+
 ## Daily/hourly history backfill for testnet (2026-12-20)
 - The Spot testnet only keeps a few weeks of candles (history in the DB started 2026-12-01), so the 50-day average on daily candles was empty. Market Desk showed TREND "Unknown" and skipped every buy, and the Daily Trend Hold paper test could not start.
 - `BinancePriceFeed.GetHistoricalCandlesAsync`: on testnet, for 1h/4h/1d only, the part of the requested window the testnet doesn't have is filled from Binance's keyless public market-data host (`https://data-api.binance.vision`). No API key is sent there, and testnet candles win wherever both exist. Switch off with `TradingBot:Binance:PublicHistoryBackfill=false`.

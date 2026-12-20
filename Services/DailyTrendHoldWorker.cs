@@ -62,6 +62,14 @@ namespace TradingBot.Services
                         await market.RefreshRecentCandlesAsync(
                             symbol, DailyTrendHoldService.Timeframe, 100);
                         var signal = await trend.EvaluateAsync(symbol);
+                        if (_configuration.GetValue("TradingBot:DailyTrendShort:Enabled", true))
+                        {
+                            var shortSignal = await trend.EvaluateShortAsync(symbol);
+                            if (shortSignal != null)
+                                _logger.LogInformation(
+                                    "Daily Trend Short (paper) {Type} {Symbol} at {Price}",
+                                    shortSignal.Type, symbol, shortSignal.Price);
+                        }
                         if (signal != null)
                         {
                             _logger.LogInformation(

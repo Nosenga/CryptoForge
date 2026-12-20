@@ -139,3 +139,5 @@ body.cf .x2.cf-activate { background: rgba(0,230,118,.1) !important; color: #00e
 
 .cf-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media (max-width:640px){.cf-scroll table{min-width:620px}}
+
+.cf-why-short{display:block;margin-top:.25rem;color:var(--tf-muted,#8b8b9a);font-size:.78rem}

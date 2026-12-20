@@ -1401,6 +1401,15 @@ namespace TradingBot.Services
             var deskOn = marketDesk.Enabled;
             var deskReadings = new Dictionary<string, MarketReading>(StringComparer.Ordinal);
 
+            // Paper shorts (paper only, never orders): cover any that hit stop or target.
+            var paperShorts = new PaperShortService(_context);
+            var shortsOn = deskOn && PaperShortService.IsEnabled(_configuration);
+            if (shortsOn)
+            {
+                try { await paperShorts.MonitorAsync(); }
+                catch (Exception ex) { _logger.LogWarning(ex, "[Paper shorts] monitor skipped this cycle"); }
+            }
+
             foreach (var strategy in strategiesToProcess)
             {
                 var isStrategyActive = await _context.Strategies
@@ -1451,6 +1460,10 @@ namespace TradingBot.Services
 
                     var isBuySignal = signal.Type == SignalType.Buy || signal.Type == SignalType.StrongBuy;
                     var isSellSignal = signal.Type == SignalType.Sell || signal.Type == SignalType.StrongSell;
+
+                    // A buy signal from the strategy covers its open paper short (paper only).
+                    if (shortsOn && isBuySignal)
+                        await paperShorts.CoverAsync(strategy.Name, signal.Symbol, signal.Price, "buy signal");
 
                     if (!isStrategyActive && !isSellSignal)
                     {
@@ -1592,6 +1605,21 @@ namespace TradingBot.Services
                             _logger.LogInformation(
                                 "Sell signal for {Symbol} ({Strategy}) ignored: no open long to close (long-only spot)",
                                 signal.Symbol, strategy.Name);
+
+                            // Paper short instead (paper only, never an order).
+                            if (shortsOn && isStrategyActive)
+                            {
+                                if (!deskReadings.TryGetValue(signal.Symbol, out var shortReading))
+                                {
+                                    shortReading = await marketDesk.ReadAsync(signal.Symbol);
+                                    deskReadings[signal.Symbol] = shortReading;
+                                }
+                                var (opened, why) = await paperShorts.TryOpenAsync(strategy, signal, shortReading);
+                                signal.Reason = Clip(string.IsNullOrWhiteSpace(signal.Reason)
+                                    ? (opened != null ? "Paper short: " : "") + why
+                                    : signal.Reason + " | " + (opened != null ? "Paper short: " : "") + why, 500);
+                                _logger.LogInformation("[Paper shorts] {Reason}", why);
+                            }
                         }
                         else
                         {

@@ -37,8 +37,13 @@ namespace TradingBot.Controllers
                 .Select(symbol => symbol.Trim().ToUpperInvariant())
                 .Distinct(StringComparer.Ordinal);
             var ledgers = new List<DailyTrendLedger>();
+            var shorts = new List<DailyTrendLedger>();
             foreach (var symbol in symbols)
+            {
                 ledgers.Add(await trend.GetLedgerAsync(symbol));
+                shorts.Add(await trend.GetShortLedgerAsync(symbol));
+            }
+            ViewData["Shorts"] = shorts;
             return View(ledgers);
         }
 

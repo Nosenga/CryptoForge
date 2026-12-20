@@ -54,16 +54,24 @@ namespace TradingBot.Controllers
                 var reading = await desk.ReadAsync(symbol);
                 var symbolDesk = new SymbolDesk { Reading = reading };
                 foreach (var strategy in strategies.Where(s => s.Symbol == symbol))
+                {
                     symbolDesk.Routes.Add((strategy, MarketDeskService.Route(strategy.Type, reading)));
+                    symbolDesk.ShortRoutes[strategy.Id] = MarketDeskService.RouteShort(strategy.Type, reading);
+                }
                 model.Symbols.Add(symbolDesk);
             }
 
             model.Log = await _context.Signals.AsNoTracking()
                 .Where(s => s.Source != DailyTrendHoldService.Source &&
+                    s.Source != DailyTrendHoldService.ShortSource &&
+                    !s.Source.StartsWith(PaperShortService.SourcePrefix) &&
                     (s.Type == SignalType.Buy || s.Type == SignalType.StrongBuy) && s.IsExecuted)
                 .OrderByDescending(s => s.GeneratedAt)
                 .Take(60)
                 .ToListAsync();
+
+            model.ShortsEnabled = PaperShortService.IsEnabled(_configuration);
+            model.Shorts = await new PaperShortService(_context).GetBookAsync();
 
             foreach (var strategy in strategies)
             {
@@ -96,12 +104,15 @@ namespace TradingBot.Controllers
         public List<SymbolDesk> Symbols { get; } = new();
         public List<Signal> Log { get; set; } = new();
         public List<StrategyResult> Results { get; } = new();
+        public bool ShortsEnabled { get; set; }
+        public PaperShortBook Shorts { get; set; } = new();
     }
 
     public class SymbolDesk
     {
         public MarketReading Reading { get; set; } = new();
         public List<(Strategy Strategy, RouteDecision Decision)> Routes { get; } = new();
+        public Dictionary<int, RouteDecision> ShortRoutes { get; } = new();
     }
 
     public class StrategyResult
