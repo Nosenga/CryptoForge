@@ -22,6 +22,12 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## Daily/hourly history backfill for testnet (2026-12-20)
+- The Spot testnet only keeps a few weeks of candles (history in the DB started 2026-12-01), so the 50-day average on daily candles was empty. Market Desk showed TREND "Unknown" and skipped every buy, and the Daily Trend Hold paper test could not start.
+- `BinancePriceFeed.GetHistoricalCandlesAsync`: on testnet, for 1h/4h/1d only, the part of the requested window the testnet doesn't have is filled from Binance's keyless public market-data host (`https://data-api.binance.vision`). No API key is sent there, and testnet candles win wherever both exist. Switch off with `TradingBot:Binance:PublicHistoryBackfill=false`.
+- No order placement, OCO, fee, drift, cap, pause or expiry code touched.
+- Tests: 215 passed, 0 failed (sandbox Linux .NET SDK 8.0; 9 new in PublicHistoryBackfillTests.cs).
+
 ## Item P8: Market Desk router (paper only, 2026-12-20)
 - New `MarketDeskService`: rule-based agents read the DB each cycle (TREND = 1d close vs SMA50 and 1h close vs SMA50, REGIME = 1h ADX 25/20, VOLATILITY = 1h ATR% vs its 90-day median, NEWS = advisory only) and route each buy signal to strategies whose style fits the market. A buy that does not fit is skipped with `RejectionReason` "Market Desk: ...". Sells are never blocked.
 - On by default in Paper mode only (`TradingBot:MarketDesk:Enabled` overrides). While on, `RegimeManagerWorker` stops pausing/resuming strategies so the desk is the single gate. Order placement, OCO, fees, caps and expiry are unchanged.

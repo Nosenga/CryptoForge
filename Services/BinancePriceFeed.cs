@@ -15,7 +15,11 @@ namespace TradingBot.Services
         private readonly string _apiKey;
         private readonly string _apiSecret;
         private readonly bool _useTestnet;
+        private readonly bool _publicHistoryBackfill;
         private readonly BinanceBackoffGate _backoffGate;
+
+        // Binance's official keyless market-data host (read-only, no orders, no account access).
+        internal const string PublicMarketDataAddress = "https://data-api.binance.vision";
 
         public BinancePriceFeed(ILogger<BinancePriceFeed> logger, IConfiguration configuration)
             : this(logger, configuration, BinanceBackoffGate.Shared)
@@ -33,6 +37,8 @@ namespace TradingBot.Services
             _apiSecret = configuration["TradingBot:Binance:ApiSecret"] ?? string.Empty;
             _useTestnet = configuration.GetValue<bool>(
                 "TradingBot:Binance:UseTestnet", true);
+            _publicHistoryBackfill = configuration.GetValue(
+                "TradingBot:Binance:PublicHistoryBackfill", true);
         }
 
         private BinanceClient CreateClient()
@@ -179,25 +185,99 @@ namespace TradingBot.Services
                 }
 
                 _backoffGate.RecordSuccess();
-                return result.Data.Select(k => new MarketData
+                var candles = result.Data.Select(k => ToMarketData(symbol, timeframe, k)).ToList();
+
+                // The Spot testnet only keeps a few weeks of history, so a 50-day average on
+                // daily candles would take ~50 days to appear. Older history (only the part the
+                // testnet doesn't have) comes from Binance's public market-data host instead.
+                if (NeedsPublicHistory(candles, from, timeframe))
                 {
-                    Symbol = symbol,
-                    Timeframe = timeframe.ToLowerInvariant(),
-                    Open = k.OpenPrice,
-                    High = k.HighPrice,
-                    Low = k.LowPrice,
-                    Close = k.ClosePrice,
-                    Volume = k.Volume,
-                    Timestamp = k.OpenTime,
-                    CloseTime = k.CloseTime,
-                    IsClosed = k.CloseTime <= DateTime.UtcNow,
-                }).ToList();
+                    var older = await GetPublicCandlesAsync(symbol, from, to, interval, timeframe);
+                    candles = MergeWithPublicHistory(candles, older);
+                }
+                return candles;
             }
             catch (Exception ex)
             {
                 if (ex is BinanceRateLimitedException)
                     return new List<MarketData>();
                 _logger.LogError(ex, "Failed to retrieve klines for {Symbol}", symbol);
+                return new List<MarketData>();
+            }
+        }
+
+        private static MarketData ToMarketData(
+            string symbol, string timeframe, Binance.Net.Interfaces.IBinanceKline k) => new MarketData
+        {
+            Symbol = symbol,
+            Timeframe = timeframe.ToLowerInvariant(),
+            Open = k.OpenPrice,
+            High = k.HighPrice,
+            Low = k.LowPrice,
+            Close = k.ClosePrice,
+            Volume = k.Volume,
+            Timestamp = k.OpenTime,
+            CloseTime = k.CloseTime,
+            IsClosed = k.CloseTime <= DateTime.UtcNow,
+        };
+
+        internal static bool IsHistoryTimeframe(string timeframe) =>
+            timeframe.ToLowerInvariant() is "1h" or "4h" or "1d";
+
+        private bool NeedsPublicHistory(List<MarketData> candles, DateTime from, string timeframe)
+        {
+            if (!_useTestnet || !_publicHistoryBackfill || !IsHistoryTimeframe(timeframe))
+                return false;
+            if (candles.Count == 0) return true;
+            var step = timeframe.ToLowerInvariant() switch
+            {
+                "1d" => TimeSpan.FromDays(1),
+                "4h" => TimeSpan.FromHours(4),
+                _ => TimeSpan.FromHours(1)
+            };
+            return candles.Min(c => c.Timestamp) > from + step;
+        }
+
+        /// <summary>Public candles only fill the time before the first testnet candle.</summary>
+        internal static List<MarketData> MergeWithPublicHistory(
+            List<MarketData> testnet, List<MarketData> publicCandles)
+        {
+            if (publicCandles.Count == 0) return testnet;
+            var firstTestnet = testnet.Count == 0 ? DateTime.MaxValue : testnet.Min(c => c.Timestamp);
+            return publicCandles
+                .Where(c => c.Timestamp < firstTestnet)
+                .Concat(testnet)
+                .OrderBy(c => c.Timestamp)
+                .ToList();
+        }
+
+        private async Task<List<MarketData>> GetPublicCandlesAsync(
+            string symbol, DateTime from, DateTime to, KlineInterval interval, string timeframe)
+        {
+            try
+            {
+                // Keyless, read-only client: never carries the API key.
+                using var client = new BinanceClient(new BinanceClientOptions
+                {
+                    SpotApiOptions = new BinanceApiClientOptions
+                    {
+                        BaseAddress = PublicMarketDataAddress
+                    }
+                });
+                var result = await client.SpotApi.ExchangeData.GetKlinesAsync(
+                    symbol, interval, startTime: from, endTime: to, limit: 1000);
+                if (!result.Success)
+                {
+                    _logger.LogWarning(
+                        "Public history for {Symbol} ({Timeframe}) failed: {Error}",
+                        symbol, timeframe, result.Error?.Message);
+                    return new List<MarketData>();
+                }
+                return result.Data.Select(k => ToMarketData(symbol, timeframe, k)).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Public history for {Symbol} ({Timeframe}) failed", symbol, timeframe);
                 return new List<MarketData>();
             }
         }
