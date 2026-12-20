@@ -1,0 +1,154 @@
+@* Item P8: Market Desk (paper only). Read-only. *@
+@model TradingBot.Controllers.DeskViewModel
+@using TradingBot.Services
+@{
+    ViewData["Title"] = "Market Desk";
+    string TrendBadge(MarketTrend t) => t switch { MarketTrend.Up => "badge-green", MarketTrend.Down => "badge-red", MarketTrend.Mixed => "badge-yellow", _ => "badge-blue" };
+    string RegimeBadge(MarketRegime r) => r switch { MarketRegime.Trending => "badge-green", MarketRegime.Ranging => "badge-blue", MarketRegime.Choppy => "badge-yellow", _ => "badge-blue" };
+    string VolBadge(MarketVolatility v) => v switch { MarketVolatility.Wild => "badge-red", MarketVolatility.Calm => "badge-blue", _ => "badge-green" };
+    string NewsBadge(double? s) => s is null ? "badge-blue" : s > 0.2 ? "badge-green" : s < -0.2 ? "badge-red" : "badge-yellow";
+    string VerdictBadge(MarketReading r) => r.Verdict.Contains("no buys") ? "badge-red" : r.Verdict.StartsWith("Waiting") ? "badge-yellow" : "badge-green";
+    var riskOk = !Model.KillSwitch && Model.ReconciliationOpen && Model.OpenPositions < Model.MaxOpenPositions;
+}
+
+<div class="page-head">
+    <h1>Market <span class="gradient-text">Desk</span> <small>paper only</small></h1>
+    <p>
+        Agents read BTC and ETH every trading cycle. The router lets a buy through only when its strategy fits the market,
+        and skips it with a reason otherwise. Exits are never blocked. Honest note: all 7 strategies lost after fees in the
+        2019-2026 backtest even with regime gates, so the desk can cut bad trades and explain them, but it is not a proven edge.
+    </p>
+</div>
+
+<div class="tf-stats">
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Desk</span>
+        <span class="stat-value" style="font-size:1rem;display:flex;align-items:center;gap:.5rem">
+            <span class="status-dot @(Model.Enabled ? "status-dot-green" : "status-dot-yellow")"></span>@(Model.Enabled ? "Routing" : "Off")
+        </span>
+        <small>@(Model.Enabled ? "Buys must fit the market" : "Set TradingBot:MarketDesk:Enabled to true")</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Mode</span>
+        <span class="stat-value" style="font-size:1rem">@Model.Mode.ToUpperInvariant()</span>
+        <small>@(Model.Armed ? "Armed: paper fills" : "Not armed: shadow only. Arm on Admin")</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Skipped / passed</span>
+        <span class="stat-value">@Model.Log.Count(s => !string.IsNullOrEmpty(s.RejectionReason)) / @Model.Log.Count(s => string.IsNullOrEmpty(s.RejectionReason))</span>
+        <small>Last @Model.Log.Count buy signals</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Open positions</span>
+        <span class="stat-value">@Model.OpenPositions / @Model.MaxOpenPositions</span>
+        <small>All strategies</small>
+    </div>
+</div>
+
+@foreach (var s in Model.Symbols)
+{
+    var r = s.Reading;
+    <section class="p cf-desk">
+        <header>
+            <h3>@r.Symbol <span class="tf-mono cf-desk-price">@(r.Price?.ToString("N2") ?? "")</span></h3>
+            <span class="badge @VerdictBadge(r)">@r.Verdict</span>
+        </header>
+        <div class="bd">
+            <div class="cf-agents">
+                <div class="cf-agent">
+                    <div class="cf-agent-top"><span class="cf-ava">T</span><b>TREND</b><span class="badge @TrendBadge(r.Trend)">@r.Trend</span></div>
+                    <p>@r.TrendReason</p>
+                </div>
+                <div class="cf-agent">
+                    <div class="cf-agent-top"><span class="cf-ava">R</span><b>REGIME</b><span class="badge @RegimeBadge(r.Regime)">@r.Regime</span></div>
+                    <p>@r.RegimeReason</p>
+                </div>
+                <div class="cf-agent">
+                    <div class="cf-agent-top"><span class="cf-ava">V</span><b>VOLATILITY</b><span class="badge @VolBadge(r.Volatility)">@r.Volatility</span></div>
+                    <p>@r.VolatilityReason</p>
+                </div>
+                <div class="cf-agent">
+                    <div class="cf-agent-top"><span class="cf-ava">N</span><b>NEWS</b><span class="badge @NewsBadge(r.NewsSentiment)">@(r.NewsSentiment is double ns ? ns.ToString("+0.00;-0.00;0.00") : "quiet")</span></div>
+                    <p>@r.NewsReason</p>
+                </div>
+                <div class="cf-agent">
+                    <div class="cf-agent-top"><span class="cf-ava">!</span><b>RISK</b><span class="badge @(riskOk ? "badge-green" : "badge-red")">@(riskOk ? "OK" : "Blocked")</span></div>
+                    <p>Kill switch @(Model.KillSwitch ? "ON" : "off"); startup check @(Model.ReconciliationOpen ? "passed" : "not passed"); @Model.OpenPositions of @Model.MaxOpenPositions positions open. Caps and balance are checked on each trade.</p>
+                </div>
+            </div>
+
+            <h4>Router: which strategy may buy @r.Symbol right now</h4>
+            @if (!s.Routes.Any())
+            {
+                <p>No strategies are set up for @r.Symbol.</p>
+            }
+            else
+            {
+                <div class="cf-scroll"><table>
+                    <thead><tr><th>Strategy</th><th>Status</th><th>Router</th><th style="text-align:left">Why</th></tr></thead>
+                    <tbody>
+                    @foreach (var (strategy, decision) in s.Routes)
+                    {
+                        <tr>
+                            <td>@strategy.Name</td>
+                            <td>@strategy.Status</td>
+                            <td><span class="badge @(decision.Fits ? "badge-green" : "badge-red")">@(decision.Fits ? "Fits" : "Skip")</span></td>
+                            <td class="cf-why">@decision.Reason</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            }
+        </div>
+    </section>
+}
+
+<div class="strategies-grid mt-4">
+    <section class="p">
+        <header><h3>Decision log</h3><span class="badge badge-blue">last @Model.Log.Count buys</span></header>
+        <div class="bd cf-log">
+            @if (!Model.Log.Any())
+            {
+                <p>No buy signals processed yet. Strategies need to be Active, and the bot running.</p>
+            }
+            else
+            {
+                <p class="cf-log-note">Skipped = stopped with a reason. Passed = went on to the normal checks (balance, caps, drift) and was traded if those passed.</p>
+            }
+            @foreach (var sig in Model.Log)
+            {
+                var skipped = !string.IsNullOrEmpty(sig.RejectionReason);
+                <div class="cf-log-row @(skipped ? "skip" : "take")">
+                    <span class="badge @(skipped ? "badge-red" : "badge-green")">@(skipped ? "Skipped" : "Passed")</span>
+                    <div>
+                        <b>@sig.Source · @sig.Symbol</b> <span class="tf-mono cf-log-time">@sig.GeneratedAt.ToString("MM-dd HH:mm") UTC</span>
+                        <p>@(skipped ? sig.RejectionReason : sig.Reason)</p>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="p">
+        <header><h3>Paper results by strategy</h3><span class="badge badge-blue">after fees</span></header>
+        <div class="bd">
+            <div class="cf-scroll"><table>
+                <thead><tr><th>Strategy</th><th>Style</th><th>Closed</th><th>Win %</th><th>Net P&amp;L</th><th>Open</th></tr></thead>
+                <tbody>
+                @foreach (var x in Model.Results)
+                {
+                    <tr>
+                        <td>@x.Strategy.Name</td>
+                        <td>@x.Style</td>
+                        <td>@x.Closed</td>
+                        <td>@(x.Closed == 0 ? "n/a" : (x.Wins * 100.0 / x.Closed).ToString("F0") + "%")</td>
+                        <td class="@(x.NetPnl >= 0 ? "text-trade-green" : "text-trade-red")">$@x.NetPnl.ToString("N2")</td>
+                        <td>@x.Open</td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+            <p class="mt-3">Shadow trades are left out. Compare these with the <a asp-controller="Strategy" asp-action="PaperTrend">Daily Trend Hold and buy-and-hold</a> scores.</p>
+        </div>
+    </section>
+</div>

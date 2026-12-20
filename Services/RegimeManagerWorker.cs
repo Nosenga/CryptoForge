@@ -28,6 +28,16 @@ namespace TradingBot.Services
             {
                 using (var scope = _serviceProvider.CreateScope())
                 {
+                    // Item P8: the Market Desk routes per signal instead, so strategies
+                    // stay Active and every skip is logged with a reason.
+                    if (MarketDeskService.IsEnabled(
+                            scope.ServiceProvider.GetRequiredService<IConfiguration>()))
+                    {
+                        try { await Task.Delay(TimeSpan.FromHours(1), stoppingToken); }
+                        catch (OperationCanceledException) { return; }
+                        continue;
+                    }
+
                     var signalService = scope.ServiceProvider
                         .GetRequiredService<ISignalService>();
                     var context = scope.ServiceProvider

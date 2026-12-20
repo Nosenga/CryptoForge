@@ -1395,6 +1395,12 @@ namespace TradingBot.Services
             // Get the portfolio ONCE before the loops so we can use it for both BUY and SELL
             var portfolio = await GetPortfolioAsync();
 
+            // Item P8: Market Desk router. Reads the market once per symbol per cycle
+            // and only lets a BUY continue when its strategy fits. Never blocks exits.
+            var marketDesk = new MarketDeskService(_context, _configuration);
+            var deskOn = marketDesk.Enabled;
+            var deskReadings = new Dictionary<string, MarketReading>(StringComparer.Ordinal);
+
             foreach (var strategy in strategiesToProcess)
             {
                 var isStrategyActive = await _context.Strategies
@@ -1469,6 +1475,26 @@ namespace TradingBot.Services
                         signal.RejectionReason = "Strategy already has an open position.";
                         signal.IsExecuted = true;
                         continue;
+                    }
+
+                    if (isBuySignal && deskOn)
+                    {
+                        if (!deskReadings.TryGetValue(signal.Symbol, out var reading))
+                        {
+                            reading = await marketDesk.ReadAsync(signal.Symbol);
+                            deskReadings[signal.Symbol] = reading;
+                        }
+                        var route = MarketDeskService.Route(strategy.Type, reading);
+                        if (!route.Fits)
+                        {
+                            signal.RejectionReason = Clip("Market Desk: " + route.Reason, 200);
+                            signal.IsExecuted = true;
+                            _logger.LogInformation("[Market Desk] {Reason}", route.Reason);
+                            continue;
+                        }
+                        signal.Reason = Clip(string.IsNullOrWhiteSpace(signal.Reason)
+                            ? "Market Desk: " + route.Reason
+                            : signal.Reason + " | Market Desk: " + route.Reason, 500);
                     }
 
                     // --- BUY LOGIC ---
@@ -1591,6 +1617,9 @@ namespace TradingBot.Services
             await _context.SaveChangesAsync();
             return actionsTaken;
         }
+
+        private static string Clip(string text, int max) =>
+            text.Length <= max ? text : text[..(max - 3)] + "...";
 
         private static string? SignalSourceFor(StrategyType type) => type switch
         {

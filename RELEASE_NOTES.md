@@ -22,6 +22,13 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## Item P8: Market Desk router (paper only, 2026-12-20)
+- New `MarketDeskService`: rule-based agents read the DB each cycle (TREND = 1d close vs SMA50 and 1h close vs SMA50, REGIME = 1h ADX 25/20, VOLATILITY = 1h ATR% vs its 90-day median, NEWS = advisory only) and route each buy signal to strategies whose style fits the market. A buy that does not fit is skipped with `RejectionReason` "Market Desk: ...". Sells are never blocked.
+- On by default in Paper mode only (`TradingBot:MarketDesk:Enabled` overrides). While on, `RegimeManagerWorker` stops pausing/resuming strategies so the desk is the single gate. Order placement, OCO, fees, caps and expiry are unchanged.
+- New page `/Desk` (Market Desk): agent cards, router table per symbol, skip/pass log, paper results per strategy. Nav link added.
+- History replay (research/market-desk/REPORT.md): router roughly halves losses but every strategy stays negative held-out after fees.
+- Tests: 206 passed, 0 failed (`dotnet test Trading_Bot_Website.Tests\Trading_Bot_Website.Tests.csproj --no-restore`, sandbox Linux .NET SDK 8.0, appsettings.json copied from example). 26 new in MarketDeskTests.cs.
+
 ## Daily Trend Hold scoring + TradeForge design (2026-12-19)
 - Daily Trend Hold (paper): the first daily check is now always recorded (as `Hold` when out of trend) so the test has a fixed start. The Paper Trend page compares trend-hold (closed trades compounded with the open trade at today's price) against buy-and-hold from that same start, net of 0.1% fees per side, and shows the edge in points. Paper only: still no orders, no Trades.
 - Telegram paper message covers the new start marker.

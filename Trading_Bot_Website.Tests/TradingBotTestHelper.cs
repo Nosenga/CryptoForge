@@ -18,7 +18,8 @@ internal static class TradingBotTestHelper
         bool microTargetEnabled = false,
         decimal? microTargetProfitPercent = null,
         int? microTargetMaxDailyTrades = null,
-        decimal? microTargetMaxDriftPercent = null)
+        decimal? microTargetMaxDriftPercent = null,
+        IDictionary<string, string?>? extraSettings = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -44,6 +45,10 @@ internal static class TradingBotTestHelper
             for (var index = 0; index < allowedSymbols.Length; index++)
                 settings[$"TradingBot:AllowedSymbols:{index}"] = allowedSymbols[index];
         }
+
+        if (extraSettings is not null)
+            foreach (var (key, value) in extraSettings)
+                settings[key] = value;
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
