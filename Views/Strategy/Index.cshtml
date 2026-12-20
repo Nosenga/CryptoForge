@@ -10,15 +10,17 @@
     <div style="grid-column: 1 / -1; margin-bottom: 16px;">
         <div style="display:flex;justify-content:space-between;align-items:center">
             <div class="page-head">
-                <h1>♟️ Trading Strategies</h1>
-                <p>Manage automated strategies</p>
+                <h1>Trading <span class="gradient-text">Strategies</span></h1>
+                <p>Old strategies are paused after the honest backtest. Daily Trend Hold runs as paper only.</p>
             </div>
-            <a asp-action="PaperTrend" class="btn">
+            <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+            <a asp-action="PaperTrend" class="btn-ghost-tf">
                 Daily Trend Hold (paper)
             </a>
             <a asp-action="Create" class="btn btn-primary">
                 <i class="fas fa-plus"></i> New Strategy
             </a>
+            </div>
         </div>
     </div>
 

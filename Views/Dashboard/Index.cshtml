@@ -5,6 +5,11 @@
     ViewData["Title"] = "Dashboard";
 }
 
+<div class="page-head">
+    <h1>Welcome, <span class="gradient-text">@(User.Identity?.Name ?? "operator")</span></h1>
+    <p>Here is how CryptoForge is doing right now.</p>
+</div>
+
 <div class="grid dashboard-grid">
     <!-- KPI Row -->
     <div class="kpis">

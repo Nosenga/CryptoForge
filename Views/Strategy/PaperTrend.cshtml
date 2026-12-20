@@ -2,40 +2,95 @@
 @model List<TradingBot.Services.DailyTrendLedger>
 @{
     ViewData["Title"] = "Daily Trend Hold (paper)";
+    static string Pct(decimal? v) => v is decimal d ? d.ToString("+0.00;-0.00;0.00") + "%" : "n/a";
+    static string Cls(decimal? v) => v is null ? "" : v >= 0 ? "text-trade-green" : "text-trade-red";
+    var started = Model.Where(l => l.StartTime.HasValue).ToList();
+    var days = started.Any() ? started.Max(l => l.DaysRunning) : 0;
+    var beating = started.Count(l => l.EdgeVsBuyAndHold > 0);
 }
 
 <div class="page-head">
-    <h1>Daily Trend Hold <small>(paper only)</small></h1>
+    <h1>Daily Trend <span class="gradient-text">Hold</span> <small>paper only</small></h1>
     <p>
         Rule: hold while the last daily close is above its 50-day average, otherwise sit in USDT.
-        Checked hourly on closed daily candles. Results below are paper, net of 0.1% fees per side.
-        No orders are placed. It is not proven: judge it after a few months against simply holding.
+        Checked hourly on closed daily candles, net of 0.1% fees per side. No orders are placed.
+        The test starts at its first daily check and is compared with simply buying and holding from that same day.
     </p>
+</div>
+
+<div class="tf-stats">
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Days running</span>
+        <span class="stat-value">@days</span>
+        <small>Judge after about 90 days</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Beating buy &amp; hold</span>
+        <span class="stat-value">@beating / @Model.Count</span>
+        <small>Symbols ahead of holding</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Closed paper trades</span>
+        <span class="stat-value">@Model.Sum(l => l.ClosedTrades)</span>
+        <small>All symbols</small>
+    </div>
+    <div class="glass glass-hover tf-stat">
+        <span class="stat-label">Status</span>
+        <span class="stat-value" style="font-size:1rem;display:flex;align-items:center;gap:.5rem">
+            <span class="status-dot @(started.Any() ? "status-dot-green" : "status-dot-yellow")"></span>
+            @(started.Any() ? "Recording" : "Waiting")
+        </span>
+        <small>@(started.Any() ? "Paper only, no orders" : "First check runs about a minute after start")</small>
+    </div>
 </div>
 
 <div class="strategies-grid">
 @foreach (var ledger in Model)
 {
     <div class="p">
-        <header><h3>@ledger.Symbol</h3></header>
+        <header>
+            <h3>@ledger.Symbol</h3>
+            <span class="badge @(ledger.IsHolding ? "badge-green" : ledger.StartTime == null ? "badge-yellow" : "badge-blue")">
+                @(ledger.IsHolding ? "Holding (paper)" : ledger.StartTime == null ? "Waiting for first check" : "In USDT")
+            </span>
+        </header>
         <div class="bd">
-            <div class="sum">
-                <dt>State</dt>
-                <dd>@(ledger.IsHolding ? "Holding (paper)" : ledger.LastSignal == null ? "Waiting for first daily signal" : "In USDT")</dd>
+            @if (ledger.StartTime != null)
+            {
+                <div class="tf-vs">
+                    <div>
+                        <span class="stat-label">Trend hold</span>
+                        <b class="@Cls(ledger.TotalReturnPercent)">@Pct(ledger.TotalReturnPercent)</b>
+                    </div>
+                    <div>
+                        <span class="stat-label">Buy &amp; hold</span>
+                        <b class="@Cls(ledger.BuyAndHoldReturnPercent)">@Pct(ledger.BuyAndHoldReturnPercent)</b>
+                    </div>
+                </div>
+                <div class="tf-edge">
+                    <span>Edge vs buy &amp; hold</span>
+                    <span class="tf-mono @Cls(ledger.EdgeVsBuyAndHold)">@(ledger.EdgeVsBuyAndHold?.ToString("+0.00;-0.00;0.00") ?? "n/a") pts</span>
+                </div>
+            }
+            <dl class="sum">
+                <dt>Started</dt>
+                <dd>@(ledger.StartTime?.ToString("yyyy-MM-dd") ?? "not yet") @(ledger.StartPrice is decimal sp ? "at " + sp.ToString("N2") : "")</dd>
+                <dt>Price now</dt>
+                <dd>@(ledger.CurrentPrice?.ToString("N2") ?? "n/a")</dd>
                 @if (ledger.IsHolding)
                 {
                     <dt>Paper entry</dt>
                     <dd>@ledger.OpenEntryPrice?.ToString("N2") on @ledger.OpenEntryTime?.ToString("yyyy-MM-dd")</dd>
                     <dt>Open result</dt>
-                    <dd class="@(ledger.OpenNetReturnPercent >= 0 ? "up" : "dn")">@(ledger.OpenNetReturnPercent?.ToString("+0.00;-0.00") ?? "n/a")%</dd>
+                    <dd class="@Cls(ledger.OpenNetReturnPercent)">@Pct(ledger.OpenNetReturnPercent)</dd>
                 }
                 <dt>Closed trades</dt>
                 <dd>@ledger.ClosedTrades</dd>
                 <dt>Win rate</dt>
                 <dd>@ledger.WinRate.ToString("F0")%</dd>
                 <dt>Closed result</dt>
-                <dd class="@(ledger.CompoundedReturnPercent >= 0 ? "up" : "dn")">@ledger.CompoundedReturnPercent.ToString("+0.00;-0.00")%</dd>
-            </div>
+                <dd class="@Cls(ledger.CompoundedReturnPercent)">@Pct(ledger.CompoundedReturnPercent)</dd>
+            </dl>
             @if (ledger.LastSignal != null)
             {
                 <p class="mt-3">@ledger.LastSignal.Reason</p>
@@ -52,7 +107,7 @@
                             <td>@t.ExitTime.ToString("yyyy-MM-dd")</td>
                             <td>@t.EntryPrice.ToString("N2")</td>
                             <td>@t.ExitPrice.ToString("N2")</td>
-                            <td class="@(t.NetReturnPercent >= 0 ? "up" : "dn")">@t.NetReturnPercent.ToString("+0.00;-0.00")</td>
+                            <td class="@Cls(t.NetReturnPercent)">@t.NetReturnPercent.ToString("+0.00;-0.00")</td>
                         </tr>
                     }
                     </tbody>
@@ -63,4 +118,4 @@
 }
 </div>
 
-<p class="mt-3"><a asp-action="Index">Back to strategies</a></p>
+<p class="mt-4"><a asp-action="Index">Back to strategies</a></p>

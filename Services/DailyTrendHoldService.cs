@@ -57,13 +57,20 @@ namespace TradingBot.Services
 
             var wantLong = latest.Close > sma50;
             var isLong = lastSignal?.Type == SignalType.Buy;
-            if (wantLong == isLong)
+            if (lastSignal != null && wantLong == isLong)
                 return null;
+
+            // The very first judgement is always recorded, even out of trend, so the
+            // paper test has a fixed start date and price to compare buy-and-hold against.
+            // Out of trend at the start is recorded as Hold ("start, in USDT").
+            var type = wantLong ? SignalType.Buy
+                : lastSignal == null ? SignalType.Hold
+                : SignalType.Sell;
 
             var signal = new Signal
             {
                 Symbol = symbol,
-                Type = wantLong ? SignalType.Buy : SignalType.Sell,
+                Type = type,
                 Price = latest.Close,
                 Confidence = 50,
                 Source = Source,
@@ -93,6 +100,11 @@ namespace TradingBot.Services
                 .OrderByDescending(m => m.Timestamp)
                 .Select(m => (decimal?)m.Close)
                 .FirstOrDefaultAsync();
+            lastPrice ??= await _context.MarketData
+                .Where(m => m.Symbol == symbol && m.Timeframe == Timeframe)
+                .OrderByDescending(m => m.Timestamp)
+                .Select(m => (decimal?)m.Close)
+                .FirstOrDefaultAsync();
             return BuildLedger(symbol, signals, lastPrice);
         }
 
@@ -100,9 +112,20 @@ namespace TradingBot.Services
         public static DailyTrendLedger BuildLedger(
             string symbol, IEnumerable<Signal> signals, decimal? currentPrice)
         {
-            var ledger = new DailyTrendLedger { Symbol = symbol };
+            var ledger = new DailyTrendLedger { Symbol = symbol, CurrentPrice = currentPrice };
+            var ordered = signals.OrderBy(s => s.CandleTimestamp).ToList();
+            var first = ordered.FirstOrDefault();
+            if (first != null)
+            {
+                ledger.StartTime = first.CandleTimestamp;
+                ledger.StartPrice = first.Price;
+                if (currentPrice is > 0m)
+                    ledger.BuyAndHoldReturnPercent =
+                        NetReturnPercent(first.Price, currentPrice.Value);
+            }
+
             Signal? open = null;
-            foreach (var signal in signals.OrderBy(s => s.CandleTimestamp))
+            foreach (var signal in ordered)
             {
                 if (signal.Type == SignalType.Buy && open == null)
                 {
@@ -130,7 +153,7 @@ namespace TradingBot.Services
                     ledger.OpenNetReturnPercent =
                         NetReturnPercent(open.Price, currentPrice.Value);
             }
-            ledger.LastSignal = signals.OrderBy(s => s.CandleTimestamp).LastOrDefault();
+            ledger.LastSignal = ordered.LastOrDefault();
             return ledger;
         }
 
@@ -158,6 +181,15 @@ namespace TradingBot.Services
         public decimal? OpenEntryPrice { get; set; }
         public decimal? OpenNetReturnPercent { get; set; }
 
+        public decimal? CurrentPrice { get; set; }
+
+        /// <summary>First recorded judgement: the paper test's start.</summary>
+        public DateTime? StartTime { get; set; }
+        public decimal? StartPrice { get; set; }
+
+        /// <summary>Buying at the start price and selling now, net of both fees.</summary>
+        public decimal? BuyAndHoldReturnPercent { get; set; }
+
         public bool IsHolding => OpenEntryPrice.HasValue;
         public int ClosedTrades => Trades.Count;
         public double WinRate => Trades.Count == 0
@@ -167,5 +199,17 @@ namespace TradingBot.Services
         /// <summary>Compounded closed-trade return, as if all-in each time.</summary>
         public decimal CompoundedReturnPercent =>
             (Trades.Aggregate(1m, (acc, t) => acc * (1 + t.NetReturnPercent / 100m)) - 1) * 100m;
+
+        /// <summary>Closed trades compounded with the open trade marked at the current price.</summary>
+        public decimal TotalReturnPercent =>
+            ((1 + CompoundedReturnPercent / 100m) * (1 + (OpenNetReturnPercent ?? 0m) / 100m) - 1) * 100m;
+
+        /// <summary>Trend-hold total minus buy-and-hold, in percentage points.</summary>
+        public decimal? EdgeVsBuyAndHold =>
+            BuyAndHoldReturnPercent is decimal bh ? TotalReturnPercent - bh : null;
+
+        public int DaysRunning => StartTime is DateTime start
+            ? Math.Max(0, (int)(DateTime.UtcNow - start).TotalDays)
+            : 0;
     }
 }

@@ -60,12 +60,53 @@ public sealed class DailyTrendHoldTests
     }
 
     [Fact]
-    public async Task Out_of_trend_with_no_position_records_nothing()
+    public async Task First_judgement_out_of_trend_records_hold_start_marker_once()
     {
         await using var db = await Db.CreateAsync();
+        var service = new DailyTrendHoldService(db.Context);
         AddDaily(db.Context, Day1, 90m, 100m);
 
-        Assert.Null(await new DailyTrendHoldService(db.Context).EvaluateAsync("BTCUSDT"));
+        var start = await service.EvaluateAsync("BTCUSDT");
+
+        Assert.NotNull(start);
+        Assert.Equal(SignalType.Hold, start!.Type);
+        Assert.True(start.IsExecuted);
+        AddDaily(db.Context, Day1.AddDays(1), 95m, 100m);
+        Assert.Null(await service.EvaluateAsync("BTCUSDT"));
+        AddDaily(db.Context, Day1.AddDays(2), 105m, 100m);
+        Assert.Equal(SignalType.Buy, (await service.EvaluateAsync("BTCUSDT"))!.Type);
+    }
+
+    [Fact]
+    public void Ledger_compares_trend_hold_with_buy_and_hold_from_first_judgement()
+    {
+        var signals = new[]
+        {
+            Paper(SignalType.Hold, 100m, Day1),
+            Paper(SignalType.Buy, 120m, Day1.AddDays(3)),
+            Paper(SignalType.Sell, 150m, Day1.AddDays(8))
+        };
+
+        var ledger = DailyTrendHoldService.BuildLedger("BTCUSDT", signals, 90m);
+
+        Assert.Equal(Day1, ledger.StartTime);
+        Assert.Equal(100m, ledger.StartPrice);
+        Assert.Equal(DailyTrendHoldService.NetReturnPercent(100m, 90m), ledger.BuyAndHoldReturnPercent);
+        Assert.Equal(DailyTrendHoldService.NetReturnPercent(120m, 150m), ledger.TotalReturnPercent);
+        Assert.True(ledger.EdgeVsBuyAndHold > 30m);
+        Assert.False(ledger.IsHolding);
+    }
+
+    [Fact]
+    public void Ledger_total_includes_open_trade_at_current_price()
+    {
+        var signals = new[] { Paper(SignalType.Buy, 100m, Day1) };
+
+        var ledger = DailyTrendHoldService.BuildLedger("BTCUSDT", signals, 110m);
+
+        Assert.Equal(ledger.OpenNetReturnPercent, ledger.TotalReturnPercent);
+        Assert.Equal(ledger.BuyAndHoldReturnPercent, ledger.TotalReturnPercent);
+        Assert.Equal(0m, ledger.EdgeVsBuyAndHold);
     }
 
     [Fact]

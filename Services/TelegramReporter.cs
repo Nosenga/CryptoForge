@@ -101,8 +101,12 @@ namespace TradingBot.Services
 
         public static string Paper(Signal s)
         {
-            var what = s.Type == SignalType.Buy ? "🟢 hold (close above the 50-day average)"
-                                                : "⚪ move to USDT (close below the 50-day average)";
+            var what = s.Type switch
+            {
+                SignalType.Buy => "🟢 hold (close above the 50-day average)",
+                SignalType.Hold => "⚪ paper test started, in USDT (close below the 50-day average)",
+                _ => "⚪ move to USDT (close below the 50-day average)",
+            };
             return $"📝 <b>Paper · Daily Trend Hold · {E(s.Symbol)}</b>\n{what}\n<code>Price {N(s.Price)}</code>\nPaper only, no order placed.";
         }
     }

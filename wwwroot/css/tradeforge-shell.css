@@ -1,0 +1,212 @@
+/* =====================================================================
+   TradeForge shell for CryptoForge: navbar, page container, footer and
+   ambient sparkline, ported 1:1 from TradingForgeEnv/Frontend
+   (components/Layout.tsx, Logo.tsx, Footer.tsx, MarketBackdrop.tsx and
+   the component classes in src/index.css). Loaded after tradeforge.css.
+   ===================================================================== */
+
+/* Tailwind max-w-7xl mx-auto px-4 sm:px-6 */
+.tf-container { max-width: 80rem; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem; }
+@media (min-width: 640px) { .tf-container { padding-left: 1.5rem; padding-right: 1.5rem; } }
+
+body.tf { font-size: 1rem; line-height: 1.5; min-height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------- Ambient sparkline (MarketBackdrop variant="ambient") ---------- */
+.tf-backdrop { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.tf-ambient { position: absolute; bottom: 2rem; right: 2rem; opacity: .3; }
+.tf-ambient path { transition: all 3s ease-in-out; }
+
+/* ---------- Navbar ---------- */
+.tf-nav {
+  position: sticky; top: 0; z-index: 50;
+  border-bottom: 1px solid rgba(31,31,46,.5);
+  background: rgba(11,11,12,.8);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+}
+.tf-nav-row { display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; padding-bottom: 1rem; }
+.tf-nav-left { display: flex; align-items: center; gap: 1rem; }
+@media (min-width: 1024px) { .tf-nav-left { gap: 2rem; } }
+.tf-brand { display: flex; align-items: center; text-decoration: none; }
+.tf-brand:hover { background: none; }
+
+.tf-logo { display: flex; align-items: center; gap: .5rem; }
+@media (min-width: 640px) { .tf-logo { gap: .75rem; } }
+.tf-logo-mark { transition: transform .3s; flex-shrink: 0; }
+.tf-logo:hover .tf-logo-mark { transform: scale(1.05); }
+.tf-logo-text { font-weight: 700; letter-spacing: -.025em; font-size: 1.125rem; line-height: 1.75rem; }
+.tf-logo-a { color: #f8fafc; }
+
+.tf-nav-links { display: none; align-items: center; gap: .25rem; }
+@media (min-width: 1024px) { .tf-nav-links { display: flex; } }
+.tf-nav-link {
+  display: flex; align-items: center; gap: .5rem;
+  padding: .5rem 1rem; border-radius: .5rem;
+  font-size: .875rem; line-height: 1.25rem; font-weight: 500;
+  color: #94a3b8; text-decoration: none;
+  transition: all .2s;
+}
+.tf-nav-link:hover { color: #f8fafc; background: #12121a; }
+.tf-nav-link.active { background: rgba(59,130,246,.1); color: #3b82f6; box-shadow: 0 0 20px rgba(59,130,246,.35); }
+.tf-nav-link.active:hover { color: #3b82f6; }
+.tf-ic { width: 1rem; height: 1rem; flex-shrink: 0; }
+.tf-ic-lg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+.tf-ic-xl { width: 1.5rem; height: 1.5rem; }
+
+.tf-nav-right { display: none; align-items: center; gap: 1rem; }
+@media (min-width: 1024px) { .tf-nav-right { display: flex; } }
+.tf-mode { white-space: nowrap; }
+.tf-user { display: flex; align-items: center; gap: .75rem; }
+.tf-avatar {
+  width: 2rem; height: 2rem; border-radius: 9999px;
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: .875rem; font-weight: 700;
+  box-shadow: 0 0 20px rgba(59,130,246,.35);
+}
+.tf-avatar-lg { width: 2.25rem; height: 2.25rem; box-shadow: none; }
+.tf-user-name { color: #f8fafc; font-size: .875rem; font-weight: 500; }
+.tf-inline-form { margin: 0; }
+.tf-logout {
+  display: flex; align-items: center; gap: .5rem;
+  padding: .5rem 1rem; font-size: .875rem; font-weight: 500; font-family: inherit;
+  color: #ff3d57; background: rgba(255,61,87,.1);
+  border: 1px solid rgba(255,61,87,.2); border-radius: .5rem;
+  cursor: pointer; transition: all .15s;
+}
+.tf-logout:hover { background: rgba(255,61,87,.2); }
+.btn-ghost-tf {
+  padding: .625rem 1.25rem; border-radius: 10px; font-weight: 600; font-size: .875rem;
+  background: rgba(31,31,46,.6); color: #94a3b8; border: 1px solid rgba(31,31,46,.8);
+  text-decoration: none; transition: all .2s ease;
+}
+.btn-ghost-tf:hover { background: rgba(31,31,46,.9); color: #f8fafc; border-color: rgba(59,130,246,.4); }
+
+.tf-menu-toggle {
+  display: inline-flex; padding: .5rem; color: #f8fafc; background: none; border: 0;
+  border-radius: .5rem; cursor: pointer; transition: background .15s;
+}
+.tf-menu-toggle:hover { background: #12121a; }
+@media (min-width: 1024px) { .tf-menu-toggle { display: none; } }
+.tf-menu-toggle .tf-when-open, .tf-menu-toggle[aria-expanded=true] .tf-when-closed { display: none; }
+.tf-menu-toggle[aria-expanded=true] .tf-when-open { display: inline; }
+
+.tf-mobile-menu {
+  border-top: 1px solid rgba(31,31,46,.5);
+  background: rgba(11,11,12,.95);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  animation: fadeIn .3s ease-in;
+}
+@media (min-width: 1024px) { .tf-mobile-menu { display: none !important; } }
+.tf-mobile-links { padding: 1rem; display: flex; flex-direction: column; gap: .25rem; }
+.tf-mobile-links .tf-nav-link { gap: .75rem; padding: .75rem 1rem; }
+.tf-mobile-links .tf-nav-link.active { box-shadow: none; }
+.tf-mobile-foot {
+  padding-top: 1rem; margin-top: 1rem; border-top: 1px solid rgba(31,31,46,.5);
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+}
+
+/* ---------- Page content (main: py-6 sm:py-8 animate-fade-in) ---------- */
+.tf-main { flex: 1 0 auto; width: 100%; position: relative; z-index: 1; padding-top: 1.5rem; padding-bottom: 1.5rem; animation: fadeIn .3s ease-in; }
+@media (min-width: 640px) { .tf-main { padding-top: 2rem; padding-bottom: 2rem; } }
+
+/* TradeForge page headings: text-2xl sm:text-3xl lg:text-4xl font-bold mb-2 */
+.page-head { margin-bottom: 1.5rem; }
+.page-head h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; margin-bottom: .5rem; }
+@media (min-width: 640px) { .page-head h1 { font-size: 1.875rem; line-height: 2.25rem; } }
+@media (min-width: 1024px) { .page-head h1 { font-size: 2.25rem; line-height: 2.5rem; } }
+.page-head p { color: #94a3b8; font-size: 1rem; }
+.page-head small { color: #64748b; font-size: .45em; font-weight: 500; letter-spacing: 0; }
+
+/* ---------- Shared TradeForge component classes ---------- */
+.glass {
+  background: rgba(18,18,26,.7);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(31,31,46,.6); border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+}
+.glass-hover { transition: all .3s cubic-bezier(.4,0,.2,1); }
+.glass-hover:hover { border-color: rgba(59,130,246,.4); box-shadow: 0 16px 48px rgba(0,0,0,.5), 0 0 0 1px rgba(59,130,246,.1); transform: translateY(-2px); }
+.stat-label { font-size: .75rem; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
+.stat-value { font-size: 1.75rem; font-weight: 700; color: #f8fafc; font-family: 'Space Mono', monospace; letter-spacing: -.02em; }
+.badge {
+  display: inline-flex; align-items: center; gap: .375rem;
+  padding: .25rem .75rem; border-radius: 9999px;
+  font-size: .75rem; font-weight: 600; letter-spacing: .02em; line-height: 1.25;
+}
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; animation: tfPulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+.status-dot-green { background: #00e676; box-shadow: 0 0 12px rgba(0,230,118,.6); }
+.status-dot-red { background: #ff3d57; box-shadow: 0 0 12px rgba(255,61,87,.6); }
+.status-dot-yellow { background: #fbbf24; box-shadow: 0 0 12px rgba(251,191,36,.6); }
+@keyframes tfPulse { 50% { opacity: .5; } }
+.progress { width: 100%; height: 6px; background: rgba(31,31,46,.6); border-radius: 9999px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 9999px; transition: width .5s cubic-bezier(.4,0,.2,1); }
+.progress-green { background: linear-gradient(90deg, #00e676 0%, #00b85c 100%); }
+.progress-red { background: linear-gradient(90deg, #ff3d57 0%, #d12c42 100%); }
+.progress-blue { background: linear-gradient(90deg, #3b82f6 0%, #8b5cf6 100%); }
+.text-trade-green { color: #00e676 !important; }
+.text-trade-red { color: #ff3d57 !important; }
+.text-tertiary { color: #64748b !important; }
+.tf-mono { font-family: 'Space Mono', monospace; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+.animate-slide-up { animation: slideUp .4s ease-out; }
+
+/* ---------- Footer ---------- */
+.tf-footer { border-top: 1px solid rgba(31,31,46,.5); margin-top: 4rem; position: relative; z-index: 10; flex-shrink: 0; }
+.tf-footer-inner { padding-top: 2.5rem; padding-bottom: 2.5rem; }
+@media (min-width: 640px) { .tf-footer-inner { padding-top: 3rem; padding-bottom: 3rem; } }
+.tf-footer-grid { display: grid; grid-template-columns: 1fr; gap: 2rem; margin-bottom: 2rem; }
+@media (min-width: 640px) { .tf-footer-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1024px) { .tf-footer-grid { grid-template-columns: repeat(4, 1fr); } .tf-footer-about { grid-column: span 2; } }
+.tf-footer-about p { color: #94a3b8; font-size: .875rem; margin-top: .75rem; max-width: 24rem; }
+.tf-social { display: flex; align-items: center; gap: .75rem; margin-top: 1.25rem; }
+.tf-social a {
+  width: 2.25rem; height: 2.25rem; border-radius: .5rem;
+  background: rgba(11,11,12,.5); border: 1px solid #1f1f2e;
+  display: flex; align-items: center; justify-content: center;
+  color: #64748b; transition: all .15s;
+}
+.tf-social a:hover { color: #3b82f6; border-color: rgba(59,130,246,.4); }
+.tf-footer h4 { color: #f8fafc; font-weight: 600; font-size: .875rem; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 1rem; }
+.tf-footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .5rem; }
+.tf-footer ul a { color: #94a3b8; font-size: .875rem; text-decoration: none; transition: color .15s; }
+.tf-footer ul a:hover { color: #3b82f6; }
+.tf-footer-status li { color: #94a3b8; font-size: .875rem; display: flex; align-items: center; gap: .5rem; }
+.tf-risk {
+  display: flex; align-items: flex-start; gap: .75rem;
+  padding: 1rem; border-radius: .5rem;
+  background: rgba(11,11,12,.3); border: 1px solid rgba(31,31,46,.5);
+  margin: 1.5rem 0;
+}
+.tf-footer-grid + .tf-risk { border-top: 1px solid rgba(31,31,46,.5); }
+.tf-risk-ic { color: #fbbf24; margin-top: .125rem; }
+.tf-risk p { color: #64748b; font-size: .75rem; line-height: 1.625; margin: 0; }
+.tf-risk p span { color: #fbbf24; font-weight: 500; }
+.tf-footer-bottom {
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: .75rem;
+  padding-top: 1.5rem; border-top: 1px solid rgba(31,31,46,.5);
+}
+@media (min-width: 640px) { .tf-footer-bottom { flex-direction: row; } }
+.tf-footer-bottom p { color: #64748b; font-size: .75rem; margin: 0; }
+
+/* ---------- Login page sits inside the shell, centred ---------- */
+#login.ov { position: static; inset: auto; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; min-height: 60vh; display: grid; place-items: center; }
+
+/* ---------- Daily Trend Hold vs buy-and-hold ---------- */
+.tf-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+@media (min-width: 1024px) { .tf-stats { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+.tf-stat { padding: 1.25rem; display: flex; flex-direction: column; gap: .35rem; }
+.tf-stat .stat-value { font-size: 1.5rem; }
+.tf-stat small { color: #64748b; font-size: .75rem; }
+.tf-vs { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1rem 0; }
+.tf-vs > div { background: rgba(11,11,12,.5); border: 1px solid #1f1f2e; border-radius: .5rem; padding: 1rem; }
+.tf-vs b { display: block; font-family: 'Space Mono', monospace; font-size: 1.25rem; }
+.tf-edge { display: flex; justify-content: space-between; align-items: center; font-size: .875rem; color: #94a3b8; margin-bottom: .5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-main, .tf-mobile-menu, .status-dot { animation: none; }
+  .tf-ambient path { transition: none; }
+}
+
+.login-logo .tf-logo-text { font-size: 1.5rem; line-height: 2rem; }
+.login-logo .tf-logo-mark { width: 44px; height: 44px; }

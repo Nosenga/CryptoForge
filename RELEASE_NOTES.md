@@ -22,6 +22,15 @@ All findings from the multi-agent security and logic audits (Items 1–5, P3, P4
 
 ---
 
+## Daily Trend Hold scoring + TradeForge design (2026-12-19)
+- Daily Trend Hold (paper): the first daily check is now always recorded (as `Hold` when out of trend) so the test has a fixed start. The Paper Trend page compares trend-hold (closed trades compounded with the open trade at today's price) against buy-and-hold from that same start, net of 0.1% fees per side, and shows the edge in points. Paper only: still no orders, no Trades.
+- Telegram paper message covers the new start marker.
+- Design: new layout copied from the TradeForge frontend (navbar with icons, logo, mode badge, avatar and logout, mobile menu, footer with risk warning, ambient sparkline, favicon). New files `Views/Shared/_Logo.cshtml`, `wwwroot/css/tradeforge-shell.css`, `wwwroot/js/tradeforge-shell.js`, `wwwroot/favicon.svg`. Decorative candle canvases removed from `obsidian.js` (live prices kept). Page headings restyled.
+- Mode badge reads "LIVE (TESTNET)" when Mode is Live with UseTestnet on.
+- No order placement, OCO, fee, drift, daily cap, pause or expiry code was touched.
+- Repo hygiene: `appsettings.Development.json.backup` and `check_balance.py` untracked (kept locally) and git-ignored.
+- Tests: 180 passed, 0 failed, 0 skipped (`dotnet test`, Linux .NET 8.0.134 sandbox; adds two ledger tests, start-marker test replaces the old "out of trend records nothing" test).
+
 ## ForgeHub Telegram reports (read-only, 2026-12-18)
 - New `Services/TelegramReporter.cs`: every 30 s it reads `Trades` and the Daily Trend Hold `Signals` and sends opens, closes (with P&L) and paper moves to the shared ForgeHub Telegram bot, tagged "🪙 CryptoForge".
 - Read only: no order placement, OCO, fee, drift, daily cap, pause or expiry code was touched. The first scan after a start only sets the starting point, so nothing is replayed.

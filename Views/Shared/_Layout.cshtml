@@ -1,20 +1,35 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     var configuredMode = Configuration["TradingBot:Mode"] ?? "Paper";
+    var useTestnet = Configuration.GetValue("TradingBot:Binance:UseTestnet", true);
     var mode = configuredMode.Equals("Live", StringComparison.OrdinalIgnoreCase)
-        ? "live"
+        ? (useTestnet ? "testnet" : "live")
         : configuredMode.Equals("Testnet", StringComparison.OrdinalIgnoreCase)
             ? "testnet"
             : "paper";
+    var modeText = configuredMode.Equals("Live", StringComparison.OrdinalIgnoreCase) && useTestnet
+        ? "LIVE (TESTNET)"
+        : mode.ToUpperInvariant();
+    var modeBadge = mode == "live" ? "badge-red" : mode == "testnet" ? "badge-yellow" : "badge-blue";
+    var modeDot = mode == "live" ? "status-dot-red" : mode == "testnet" ? "status-dot-yellow" : "status-dot-green";
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    bool IsActive(string controller, string action) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase) &&
+        (controller != "Strategy" ||
+         string.Equals(currentAction == "PaperTrend" ? "PaperTrend" : "Index", action, StringComparison.OrdinalIgnoreCase));
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var userName = User.Identity?.Name ?? "operator";
+    var initial = string.IsNullOrEmpty(userName) ? "O" : userName[..1].ToUpperInvariant();
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="CryptoForge: Binance spot bot console. Part of the TradeForge family." />
     <meta name="theme-color" content="#0b0b0c" />
-    <link rel="icon" type="image/svg+xml" href="~/logo.svg" />
+    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" />
     <title>@ViewData["Title"] - CryptoForge</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
           rel="stylesheet" />
@@ -26,59 +41,99 @@
           rel="stylesheet" />
     <link rel="stylesheet" href="~/css/obsidian.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/tradeforge.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/tradeforge-shell.css" asp-append-version="true" />
 </head>
-<body data-mode="@mode">
-    <div id="strip">
-        <span id="modeBtn" class="mode" role="status"
-              title="Trading mode is configured at startup">
-            <i aria-hidden="true"></i>
-            <b>@mode.ToUpperInvariant()</b>
-        </span>
-        <span id="mtxt">Configured at startup</span>
-        <span class="sp"></span>
-        <span>Live data is page-specific</span>
-        <span>Decorative background is simulated</span>
+<body data-mode="@mode" class="tf">
+    @* Ambient sparkline, same as TradeForge's MarketBackdrop variant="ambient" (decorative, no data). *@
+    <div class="tf-backdrop" aria-hidden="true">
+        <div class="tf-ambient">
+            <svg width="300" height="120" viewBox="0 0 300 120">
+                <defs>
+                    <linearGradient id="ambient-line" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#3b82f6" />
+                        <stop offset="100%" stop-color="#8b5cf6" />
+                    </linearGradient>
+                </defs>
+                <path id="tfAmbientPath" d="" fill="none" stroke="url(#ambient-line)" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        </div>
     </div>
 
-    <canvas id="bg2" aria-hidden="true"></canvas>
-    <canvas id="bg" aria-hidden="true"></canvas>
-    <canvas id="mk" aria-hidden="true"></canvas>
-    <div id="flash" aria-hidden="true"></div>
-    <div id="src" aria-live="polite">Decorative background</div>
+    <nav class="tf-nav" aria-label="Main navigation">
+        <div class="tf-container tf-nav-row">
+            <div class="tf-nav-left">
+                <a asp-controller="Dashboard" asp-action="Index" class="tf-brand" aria-label="CryptoForge home">
+                    <partial name="_Logo" model="@("nav")" />
+                </a>
+                @if (signedIn)
+                {
+                <div class="tf-nav-links">
+                <a asp-controller="Dashboard" asp-action="Index" class="tf-nav-link@(IsActive("Dashboard", "Index") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Dashboard</a>
+                <a asp-controller="Strategy" asp-action="Index" class="tf-nav-link@(IsActive("Strategy", "Index") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></svg>Strategies</a>
+                <a asp-controller="Strategy" asp-action="PaperTrend" class="tf-nav-link@(IsActive("Strategy", "PaperTrend") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>Paper Trend</a>
+                <a asp-controller="Backtest" asp-action="Index" class="tf-nav-link@(IsActive("Backtest", "Index") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></svg>Backtest</a>
+                <a asp-controller="Trading" asp-action="Index" class="tf-nav-link@(IsActive("Trading", "Index") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>Trading</a>
+                <a asp-controller="Admin" asp-action="Index" class="tf-nav-link@(IsActive("Admin", "Index") ? " active" : "")"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>Admin</a>
+                </div>
+                }
+            </div>
 
-    <nav class="top" data-nav aria-label="Main navigation">
-        <a asp-controller="Dashboard" asp-action="Index" class="brand">
-            <img src="~/logo.svg" alt="CryptoForge logo" />
-            <b>Crypto<span class="gradient-text">Forge</span></b>
-        </a>
-        <a asp-controller="Dashboard" asp-action="Index"
-           class="@(currentController == "Dashboard" ? "on" : null)">Overview</a>
-        <a asp-controller="Strategy" asp-action="Index"
-           class="@(currentController == "Strategy" ? "on" : null)">Strategies</a>
-        <a asp-controller="Backtest" asp-action="Index"
-           class="@(currentController == "Backtest" ? "on" : null)">Backtests</a>
-        <a asp-controller="Trading" asp-action="Index"
-           class="@(currentController == "Trading" ? "on" : null)">Trading &amp; History</a>
-        <a asp-controller="Admin" asp-action="Index"
-           class="@(currentController == "Admin" ? "on" : null)">Admin</a>
-        <span class="sp"></span>
-        <button class="kbd" id="kbd" type="button" aria-label="Open command palette">Ctrl K</button>
-        <button class="bgt" type="button" title="Toggle decorative background"
-                aria-label="Toggle decorative background">&#9681;</button>
-        <a class="new" asp-controller="Trading" asp-action="Index">New order</a>
-        @if (User.Identity?.IsAuthenticated == true)
+            <div class="tf-nav-right">
+                <span class="badge @modeBadge tf-mode" title="Trading mode is set at startup in appsettings">
+                    <span class="status-dot @modeDot"></span>@modeText
+                </span>
+                @if (signedIn)
+                {
+                    <div class="tf-user">
+                        <div class="tf-avatar">@initial</div>
+                        <span class="tf-user-name">@userName</span>
+                    </div>
+                    <form method="post" asp-controller="Account" asp-action="Logout" class="tf-inline-form">
+                        <button class="tf-logout" type="submit"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Logout</button>
+                    </form>
+                }
+                else
+                {
+                    <a class="btn-ghost-tf" asp-controller="Account" asp-action="Login">Login</a>
+                }
+            </div>
+
+            @if (signedIn)
+            {
+                <button class="tf-menu-toggle" type="button" id="tfMenuToggle"
+                        aria-label="Toggle menu" aria-expanded="false" aria-controls="tfMobileMenu">
+                    <span class="tf-when-closed"><svg class="tf-ic-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></span>
+                    <span class="tf-when-open"><svg class="tf-ic-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+                </button>
+            }
+        </div>
+
+        @if (signedIn)
         {
-            <form method="post" asp-controller="Account" asp-action="Logout">
-                <button class="kbd" type="submit">Sign out</button>
-            </form>
-        }
-        else
-        {
-            <a asp-controller="Account" asp-action="Login">Sign in</a>
+            <div class="tf-mobile-menu" id="tfMobileMenu" hidden>
+                <div class="tf-mobile-links">
+                <a asp-controller="Dashboard" asp-action="Index" class="tf-nav-link@(IsActive("Dashboard", "Index") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Dashboard</a>
+                <a asp-controller="Strategy" asp-action="Index" class="tf-nav-link@(IsActive("Strategy", "Index") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></svg>Strategies</a>
+                <a asp-controller="Strategy" asp-action="PaperTrend" class="tf-nav-link@(IsActive("Strategy", "PaperTrend") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>Paper Trend</a>
+                <a asp-controller="Backtest" asp-action="Index" class="tf-nav-link@(IsActive("Backtest", "Index") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></svg>Backtest</a>
+                <a asp-controller="Trading" asp-action="Index" class="tf-nav-link@(IsActive("Trading", "Index") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>Trading</a>
+                <a asp-controller="Admin" asp-action="Index" class="tf-nav-link@(IsActive("Admin", "Index") ? " active" : "")"><svg class="tf-ic-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>Admin</a>
+                    <div class="tf-mobile-foot">
+                        <div class="tf-user">
+                            <div class="tf-avatar tf-avatar-lg">@initial</div>
+                            <span class="tf-user-name">@userName</span>
+                        </div>
+                        <form method="post" asp-controller="Account" asp-action="Logout" class="tf-inline-form">
+                            <button class="tf-logout" type="submit"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Logout</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
         }
     </nav>
 
-    <div class="wrap">
+    <main class="tf-container tf-main">
         @if (TempData["Success"] != null)
         {
             <div class="alert alert-success alert-dismissible fade show" role="status">
@@ -95,25 +150,52 @@
                         aria-label="Close"></button>
             </div>
         }
-        <main>
-            @RenderBody()
-        </main>
-    </div>
+        @RenderBody()
+    </main>
 
-    <div id="pal" class="ov" hidden>
-        <div class="box">
-            <input id="pin" placeholder="Find a page…" autocomplete="off"
-                   aria-label="Filter navigation pages" />
-            <ul id="pl">
-                <li><a asp-controller="Dashboard" asp-action="Index">Overview</a></li>
-                <li><a asp-controller="Strategy" asp-action="Index">Strategies</a></li>
-                <li><a asp-controller="Backtest" asp-action="Index">Backtests</a></li>
-                <li><a asp-controller="Trading" asp-action="Index">Trading &amp; History</a></li>
-                <li><a asp-controller="Admin" asp-action="Index">Admin</a></li>
-            </ul>
-            <small>Ctrl K open &middot; Esc close</small>
+    <footer class="tf-footer">
+        <div class="tf-container tf-footer-inner">
+            <div class="tf-footer-grid">
+                <div class="tf-footer-about">
+                    <partial name="_Logo" model="@("footer")" />
+                    <p>A long-only Binance spot bot for testing crypto strategies honestly, after fees. Part of the TradeForge family.</p>
+                    <div class="tf-social">
+                        <a href="https://github.com/Nosenga/CryptoForge" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="tf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg></a>
+                    </div>
+                </div>
+                <div>
+                    <h4>Platform</h4>
+                    <ul>
+                        <li><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+                        <li><a asp-controller="Strategy" asp-action="Index">Strategies</a></li>
+                        <li><a asp-controller="Strategy" asp-action="PaperTrend">Paper Trend</a></li>
+                        <li><a asp-controller="Backtest" asp-action="Index">Backtest</a></li>
+                        <li><a asp-controller="Trading" asp-action="Index">Trading</a></li>
+                        <li><a asp-controller="Admin" asp-action="Index">Admin</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4>Status</h4>
+                    <ul class="tf-footer-status">
+                        <li><span class="status-dot @modeDot"></span> Mode: @modeText</li>
+                        <li>Old strategies paused</li>
+                        <li>Daily Trend Hold: paper only</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="tf-risk">
+                <svg class="tf-ic tf-risk-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                <p><span>Risk Warning:</span> Trading cryptocurrencies carries a high level of risk and may not be suitable for all investors. Prices can move sharply and you can lose all of your money. Past performance is not indicative of future results. This software is a tool and does not provide investment advice.</p>
+            </div>
+
+            <div class="tf-footer-bottom">
+                <p>&copy; @DateTime.UtcNow.Year CryptoForge. All rights reserved.</p>
+                <p class="tf-mono">v1.0.0</p>
+            </div>
         </div>
-    </div>
+    </footer>
+
     <div id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -140,6 +222,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script src="~/js/obsidian.js" asp-append-version="true"></script>
+    <script src="~/js/tradeforge-shell.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
